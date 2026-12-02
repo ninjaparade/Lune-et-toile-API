@@ -7,7 +7,7 @@
     <meta name="description" content="Lune et Étoile is a calm, free chess app for playing friends asynchronously on iPhone and iPad. No ads, no tracking.">
     <meta property="og:title" content="Lune et Étoile">
     <meta property="og:description" content="Chess with friends, at your own pace.">
-    <meta property="og:image" content="{{ asset('images/01-play-with-friends.webp') }}">
+    <meta property="og:image" content="{{ asset('images/01-play-with-friends-v2.webp') }}">
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=fraunces:500,600|inter:400,500,600" rel="stylesheet">

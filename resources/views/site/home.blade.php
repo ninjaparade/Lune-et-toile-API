@@ -10,8 +10,8 @@
     </div>
     <div class="relative mx-auto flex justify-center">
         <div class="absolute inset-0 -z-10 m-auto size-80 rounded-full bg-lilac/20 blur-3xl"></div>
-        <img src="{{ asset('images/01-play-with-friends.webp') }}" alt="A game in progress with chat" class="w-64 rotate-[-4deg] rounded-[2.2rem] shadow-2xl ring-1 ring-white/10 sm:w-72">
-        <img src="{{ asset('images/07-light-mode.webp') }}" alt="" class="-ml-16 mt-16 hidden w-60 rotate-[5deg] rounded-[2.2rem] shadow-2xl ring-1 ring-white/10 sm:block">
+        <img src="{{ asset('images/01-play-with-friends-v2.webp') }}" alt="A game in progress with chat" class="w-64 rotate-[-4deg] rounded-[2.2rem] shadow-2xl ring-1 ring-white/10 sm:w-72">
+        <img src="{{ asset('images/07-light-mode-v2.webp') }}" alt="" class="-ml-16 mt-16 hidden w-60 rotate-[5deg] rounded-[2.2rem] shadow-2xl ring-1 ring-white/10 sm:block">
     </div>
 </section>
 
@@ -48,7 +48,7 @@
             '10-castle-blocked' => ['Pieces in the way', 'The pieces stopping you from castling, marked.'],
         ] as $file => [$heading, $body])
             <figure>
-                <img src="{{ asset("images/$file.webp") }}" alt="{{ $heading }}" loading="lazy" class="rounded-[2rem] ring-1 ring-white/10">
+                <img src="{{ asset("images/$file-v2.webp") }}" alt="{{ $heading }}" loading="lazy" class="rounded-[2rem] ring-1 ring-white/10">
                 <figcaption class="mt-4">
                     <h3 class="font-display text-lg">{{ $heading }}</h3>
                     <p class="mt-1 text-sm leading-relaxed text-white/60">{{ $body }}</p>
@@ -65,8 +65,8 @@
             <h2 class="font-display text-4xl font-semibold">Changed your mind?</h2>
             <p class="mt-4 text-lg leading-relaxed text-white/60">Turn on a short undo window and every move waits a few seconds before it’s sent. Take it back, or send it straight away. Your setting follows you to every device.</p>
         </div>
-        <img src="{{ asset('images/11-undo-just-played.webp') }}" alt="A move waiting with Undo and Send buttons" loading="lazy" class="w-52 rounded-[2rem] ring-1 ring-white/10">
-        <img src="{{ asset('images/02-undo-window.webp') }}" alt="The undo countdown running down" loading="lazy" class="hidden w-52 rounded-[2rem] ring-1 ring-white/10 sm:block">
+        <img src="{{ asset('images/11-undo-just-played-v2.webp') }}" alt="A move waiting with Undo and Send buttons" loading="lazy" class="w-52 rounded-[2rem] ring-1 ring-white/10">
+        <img src="{{ asset('images/02-undo-window-v2.webp') }}" alt="The undo countdown running down" loading="lazy" class="hidden w-52 rounded-[2rem] ring-1 ring-white/10 sm:block">
     </div>
 </section>
 
@@ -74,7 +74,7 @@
     <div class="mx-auto flex max-w-6xl snap-x gap-6 overflow-x-auto px-6 pb-4">
         @foreach (['01-play-with-friends' => 'Play at your own pace', '07-light-mode' => 'Light or dark', '04-games-list' => 'All your games at a glance', '05-friends' => 'Add friends by username or UID'] as $file => $caption)
             <figure class="w-60 shrink-0 snap-start">
-                <img src="{{ asset("images/$file.webp") }}" alt="{{ $caption }}" loading="lazy" class="rounded-[2rem] ring-1 ring-white/10">
+                <img src="{{ asset("images/$file-v2.webp") }}" alt="{{ $caption }}" loading="lazy" class="rounded-[2rem] ring-1 ring-white/10">
                 <figcaption class="mt-3 text-center text-sm text-white/60">{{ $caption }}</figcaption>
             </figure>
         @endforeach

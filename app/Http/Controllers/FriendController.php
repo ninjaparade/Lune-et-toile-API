@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -28,11 +29,13 @@ class FriendController extends Controller
             'uid' => ['required_without:username', 'nullable', 'string'],
         ]);
 
+        abort_if($request->user()->is_demo, 403, "Demo accounts can't add friends.");
+
         $field = isset($data['uid']) ? 'uid' : 'username';
-        $value = $field === 'uid' ? strtolower(trim($data['uid'])) : $data['username'];
+        $value = Str::lower(trim(ltrim($data[$field], '@')));
         $friend = User::where($field, $value)->first();
 
-        if (! $friend || $friend->is($request->user())) {
+        if (! $friend || $friend->is_demo || $friend->is($request->user())) {
             throw ValidationException::withMessages([$field => $field === 'uid' ? 'No player with that UID.' : 'No player with that username.']);
         }
 

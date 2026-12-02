@@ -6,6 +6,8 @@ use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -15,15 +17,18 @@ class AuthController extends Controller
 {
     public function register(Request $request): JsonResponse
     {
-        $request->merge(['email' => Str::lower((string) $request->input('email'))]);
+        $request->merge([
+            'email' => Str::lower((string) $request->input('email')),
+            'username' => Str::lower(trim((string) $request->input('username'))),
+        ]);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'username' => ['required', 'string', 'min:3', 'max:20', 'alpha_dash:ascii', 'unique:users,username'],
+            'username' => ['required', 'string', 'min:3', 'max:20', 'alpha_dash:ascii', 'not_regex:/^demo/', 'unique:users,username'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', Password::min(8)],
             'device_name' => ['required', 'string', 'max:255'],
-        ]);
+        ], ['username.not_regex' => 'Usernames starting with "demo" are reserved.']);
 
         $user = User::create($data);
         $user->acceptInvitations();
@@ -51,6 +56,25 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         return response()->json(['user' => new UserResource($request->user())]);
+    }
+
+    /**
+     * Delete your account (App Store requirement). Games you finished stay in your opponents'
+     * history without you; games in progress end as a resignation; waiting invites go.
+     */
+    public function destroy(Request $request): Response
+    {
+        $user = $request->user();
+        abort_if($user->is_demo, 403, "Demo accounts can't be deleted.");
+
+        $request->validate(['password' => ['required', 'string']]);
+        if (! Hash::check($request->input('password'), $user->password)) {
+            throw ValidationException::withMessages(['password' => 'That password is incorrect.']);
+        }
+
+        DB::transaction(fn () => $user->deleteAccount());
+
+        return response()->noContent();
     }
 
     private function tokenResponse(User $user, string $deviceName, int $status = 200): JsonResponse

@@ -17,6 +17,7 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('me', [AuthController::class, 'me']);
+        Route::delete('me', [AuthController::class, 'destroy'])->middleware('throttle:6,1');
         Route::patch('me/preferences', [PreferenceController::class, 'update']);
 
         Route::post('devices', [DeviceController::class, 'store']);

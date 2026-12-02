@@ -24,11 +24,15 @@ class InvitationController extends Controller
         $email = $request->validate(['email' => ['required', 'string', 'email', 'max:255']])['email'];
 
         $me = $request->user();
+        abort_if($me->is_demo, 403, "Demo accounts can't invite anyone.");
         if ($email === $me->email) {
             throw ValidationException::withMessages(['email' => "That's your own email."]);
         }
 
         $existing = User::where('email', $email)->first();
+        if ($existing?->is_demo) {
+            throw ValidationException::withMessages(['email' => 'No player with that email.']);
+        }
         if ($existing) {
             $me->befriend($existing);
         } else {

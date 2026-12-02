@@ -13,6 +13,12 @@ return [
     // Master switch for ads. Off = nobody sees ads, whatever their account says.
     'ads_enabled' => (bool) env('ADS_ENABLED', false),
 
+    // The App Review account (database/seeders/DemoSeeder.php).
+    'demo' => [
+        'email' => env('DEMO_REVIEW_EMAIL', 'appreview@demo.invalid'),
+        'password' => env('DEMO_REVIEW_PASSWORD'),
+    ],
+
     // The marketing site and legal pages.
     'site' => [
         'operator' => env('SITE_OPERATOR', 'Ninjaparade'),

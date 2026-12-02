@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Events\GameUpdated;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -40,6 +41,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'ad_free' => 'boolean',
             'chat_enabled' => 'boolean',
+            'is_demo' => 'boolean',
             'preferences' => 'array',
         ];
     }
@@ -80,6 +82,33 @@ class User extends Authenticatable
             ->count();
 
         return $invites + $turns;
+    }
+
+    /**
+     * Remove the player and everything personal to them. Opponents keep finished games
+     * (the seat becomes empty); games in progress end as a resignation.
+     */
+    public function deleteAccount(): void
+    {
+        Game::involving($this)->get()->each(function (Game $game) {
+            if ($game->status === Game::WAITING) {
+                GameUpdated::send($game);
+                $game->delete();
+
+                return;
+            }
+            $opponentId = $game->white_id === $this->id ? $game->black_id : $game->white_id;
+            if ($game->status === Game::ACTIVE) {
+                $game->forceFill(['status' => Game::FINISHED, 'termination' => 'resignation',
+                    'result' => $game->white_id === $this->id ? '0-1' : '1-0']);
+            }
+            // created_by cascades on delete, so hand the game to the opponent.
+            $game->forceFill(['created_by' => $opponentId ?? $game->created_by])->save();
+            GameUpdated::send($game->load(['white', 'black', 'invited']));
+        });
+
+        $this->tokens()->delete();
+        $this->delete();
     }
 
     public function befriend(User $other): void

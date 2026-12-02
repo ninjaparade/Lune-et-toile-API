@@ -39,6 +39,7 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'ad_free' => 'boolean',
+            'chat_enabled' => 'boolean',
             'preferences' => 'array',
         ];
     }

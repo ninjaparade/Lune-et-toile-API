@@ -21,6 +21,7 @@ class UserResource extends JsonResource
             'record' => $this->record(),
             'preferences' => $this->gamePreferences(),
             'ad_free' => $this->ad_free,
+            'chat_enabled' => $this->chat_enabled,
             'show_ads' => $this->showsAds(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

@@ -105,4 +105,10 @@ class Game extends Model
     {
         return count($this->moves) % 2 === 0 ? $this->white_id : $this->black_id;
     }
+
+    /** Chat is opt-in: only when both players have had it switched on. */
+    public function chatEnabled(): bool
+    {
+        return (bool) ($this->white?->chat_enabled && $this->black?->chat_enabled);
+    }
 }

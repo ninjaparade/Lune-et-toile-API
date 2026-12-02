@@ -4,12 +4,16 @@ use App\Http\Middleware\ForceJsonResponse;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // Marketing and legal pages: static, so no session or cookies (see routes/web.php).
+        then: fn () => Route::group([], base_path('routes/web.php')),
     )
     // Token-authenticated channel auth for the app: POST /api/v1/broadcasting/auth.
     ->withBroadcasting(__DIR__.'/../routes/channels.php', ['prefix' => 'api/v1', 'middleware' => ['auth:sanctum']])
@@ -17,6 +21,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(prepend: ForceJsonResponse::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // API-only: every error renders as JSON.
-        $exceptions->shouldRenderJsonWhen(fn () => true);
+        // API errors render as JSON; the website's render as pages.
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
     })->create();

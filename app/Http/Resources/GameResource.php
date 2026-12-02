@@ -22,6 +22,7 @@ class GameResource extends JsonResource
             'moves' => $this->moves,
             'result' => $this->result,
             'termination' => $this->termination,
+            'chat' => $this->chatEnabled(),
             // Per side, so the same payload works for both players (and broadcasts).
             'next_nudge_at' => [
                 'white' => $this->nextNudgeAt('white')?->toIso8601String(),

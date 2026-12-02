@@ -13,6 +13,15 @@ return [
     // Master switch for ads. Off = nobody sees ads, whatever their account says.
     'ads_enabled' => (bool) env('ADS_ENABLED', false),
 
+    // The marketing site and legal pages.
+    'site' => [
+        'operator' => env('SITE_OPERATOR', 'Ninjaparade'),
+        'support_email' => env('SUPPORT_EMAIL', 'hello@luneetetoile.ca'),
+        // Set once the app is live; until then the site says "Coming soon".
+        'app_store_url' => env('APP_STORE_URL'),
+        'legal_updated' => 'December 2, 2026',
+    ],
+
     // Allowed values for player preferences, and the defaults for new players.
     'preferences' => [
         'undo_seconds' => [0, 3, 5, 10],

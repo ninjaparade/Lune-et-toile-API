@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 
 function chatGame(): array
 {
-    [$yaz, $andy] = User::factory()->count(2)->create();
+    [$yaz, $andy] = User::factory()->count(2)->create(['chat_enabled' => true]);
     $game = Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'black_id' => $andy->id, 'status' => Game::ACTIVE]);
 
     return [$game, $yaz, $andy];
@@ -62,4 +62,17 @@ it('pushes a generic notice to the other player, without the message text', func
 
     Http::assertSent(fn (Request $request) => $request['aps']['alert']['body'] === 'You have a new message.'
         && ! str_contains($request->body(), 'secret plan'));
+});
+
+it('is off unless both players have chat switched on', function () {
+    [$game, $yaz, $andy] = chatGame();
+    $andy->forceFill(['chat_enabled' => false])->save();
+
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}")->assertJsonPath('data.chat', false);
+    $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => 'hi'])->assertForbidden();
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}/messages")->assertForbidden();
+
+    $this->artisan('users:chat', ['username' => $andy->username])->assertSuccessful();
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}")->assertJsonPath('data.chat', true);
+    $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => 'hi'])->assertCreated();
 });

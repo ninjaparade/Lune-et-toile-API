@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+@source '../views/site';
+
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Fraunces', ui-serif, Georgia, serif;
+    --color-night: #0d0f24;
+    --color-dusk: #171a3a;
+    --color-lilac: #a9a6ff;
+    --color-ember: #e0784a;
+}
+
+.stars {
+    background-image:
+        radial-gradient(1px 1px at 12% 18%, #fff8 50%, transparent 51%),
+        radial-gradient(1px 1px at 72% 9%, #fff6 50%, transparent 51%),
+        radial-gradient(1.5px 1.5px at 38% 62%, #fff5 50%, transparent 51%),
+        radial-gradient(1px 1px at 88% 44%, #fff7 50%, transparent 51%),
+        radial-gradient(1px 1px at 22% 84%, #fff4 50%, transparent 51%),
+        radial-gradient(1.5px 1.5px at 58% 30%, #fff6 50%, transparent 51%);
+    background-size: 420px 420px;
+}
+
+.prose-legal h2 { @apply mt-10 mb-3 font-display text-xl text-white; }
+.prose-legal p, .prose-legal li { @apply leading-relaxed text-white/70; }
+.prose-legal ul { @apply my-3 list-disc space-y-1.5 pl-5; }
+.prose-legal a { @apply text-lilac underline underline-offset-2; }
+.prose-legal strong { @apply text-white; }

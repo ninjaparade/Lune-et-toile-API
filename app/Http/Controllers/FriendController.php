@@ -35,7 +35,7 @@ class FriendController extends Controller
         $value = Str::lower(trim(ltrim($data[$field], '@')));
         $friend = User::where($field, $value)->first();
 
-        if (! $friend || $friend->is_demo || $friend->is($request->user())) {
+        if (! $friend || $friend->is_demo || $friend->is($request->user()) || $friend->hasBlockWith($request->user())) {
             throw ValidationException::withMessages([$field => $field === 'uid' ? 'No player with that UID.' : 'No player with that username.']);
         }
 

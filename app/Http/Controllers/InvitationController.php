@@ -33,6 +33,10 @@ class InvitationController extends Controller
         if ($existing?->is_demo) {
             throw ValidationException::withMessages(['email' => 'No player with that email.']);
         }
+        if ($existing?->hasBlockWith($me)) {
+            // Don't reveal the block: answer as usual, but send nothing.
+            return response()->json(['message' => "Invite sent to {$email}."], 202);
+        }
         if ($existing) {
             $me->befriend($existing);
         } else {

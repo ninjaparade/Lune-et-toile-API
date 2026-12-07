@@ -26,6 +26,12 @@ class DemoSeeder extends Seeder
         $jules = $this->demo('demo_jules', 'Jules Navarro');
         $margaux = $this->demo('demo_margaux', 'Margaux Petit');
 
+        // App Review may block or report the demo players; start clean each time.
+        $review->blocked()->detach();
+        foreach ([$celeste, $theo, $jules, $margaux] as $friend) {
+            $friend->blocked()->detach();
+        }
+
         foreach ([$celeste, $theo, $jules, $margaux] as $friend) {
             $review->befriend($friend);
         }

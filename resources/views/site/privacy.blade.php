@@ -11,6 +11,7 @@
     <li><strong>Games</strong> — the moves, results and timestamps of games you play, and who you played.</li>
     <li><strong>Chat messages</strong> you send inside a game, if chat is turned on for your account (it’s off by default). Both players can see them.</li>
     <li><strong>Friends and invitations</strong> — who you’ve added, and email addresses you enter to invite someone.</li>
+    <li><strong>Reports and blocks</strong> — players you block, and reports you make (including the recent messages of the game being reported), so we can act on them.</li>
     <li><strong>Preferences</strong> — settings such as your piece set and undo window, so they follow you between devices.</li>
     <li><strong>Device push token</strong>, if you allow notifications, so we can tell you when it’s your turn.</li>
     <li><strong>Basic server logs</strong> (such as IP address and request time), kept briefly for security and troubleshooting.</li>

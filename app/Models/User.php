@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'username', 'email', 'password'])]
@@ -111,6 +112,44 @@ class User extends Authenticatable
         $this->delete();
     }
 
+    /** Players this player has blocked. */
+    public function blocked(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'blocks', 'blocker_id', 'blocked_id')->withTimestamps();
+    }
+
+    /** True if either player has blocked the other. */
+    public function hasBlockWith(User $other): bool
+    {
+        return DB::table('blocks')
+            ->where(fn ($q) => $q->where('blocker_id', $this->id)->where('blocked_id', $other->id))
+            ->orWhere(fn ($q) => $q->where('blocker_id', $other->id)->where('blocked_id', $this->id))
+            ->exists();
+    }
+
+    /**
+     * Block another player: unfriend both ways, end games between you (no result) and
+     * cancel pending invitations. They aren't told.
+     */
+    public function block(User $other): void
+    {
+        $this->blocked()->syncWithoutDetaching([$other->id]);
+        $this->unfriend($other);
+
+        Game::involving($this)->where('status', '!=', Game::FINISHED)->get()
+            ->filter(fn (Game $game) => in_array($other->id, [$game->white_id, $game->black_id, $game->invited_id], true))
+            ->each(function (Game $game) {
+                if ($game->status === Game::WAITING) {
+                    GameUpdated::send($game);
+                    $game->delete();
+
+                    return;
+                }
+                $game->update(['status' => Game::FINISHED, 'result' => '*', 'termination' => 'blocked']);
+                GameUpdated::send($game->load(['white', 'black', 'invited']));
+            });
+    }
+
     public function befriend(User $other): void
     {
         $this->friends()->syncWithoutDetaching([$other->id]);
@@ -147,6 +186,7 @@ class User extends Authenticatable
     {
         return Game::query()
             ->where('status', Game::FINISHED)
+            ->where('result', '!=', '*')
             ->where(fn (Builder $q) => $q->where('white_id', $this->id)->orWhere('black_id', $this->id))
             ->when($opponent, fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->where('white_id', $opponent->id)->orWhere('black_id', $opponent->id)));

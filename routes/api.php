@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BlockController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\FriendController;
 use App\Http\Controllers\GameController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\GameMoveController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\PreferenceController;
+use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -24,6 +26,10 @@ Route::prefix('v1')->group(function () {
         Route::delete('devices/{token}', [DeviceController::class, 'destroy']);
 
         Route::get('players/{player:username}', [PlayerController::class, 'show']);
+        Route::post('players/{player:username}/report', [ReportController::class, 'store'])->middleware('throttle:10,1');
+        Route::post('players/{player:username}/block', [BlockController::class, 'store']);
+        Route::delete('players/{player:username}/block', [BlockController::class, 'destroy']);
+        Route::get('blocks', [BlockController::class, 'index']);
 
         Route::get('friends', [FriendController::class, 'index']);
         Route::post('friends', [FriendController::class, 'store']);

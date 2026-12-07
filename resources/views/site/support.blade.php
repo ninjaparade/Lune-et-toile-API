@@ -19,6 +19,6 @@
 <h2>Delete my account</h2>
 <p>Email <a href="mailto:{{ $mail }}">{{ $mail }}</a> from your account’s email address and we’ll delete your account and data within 30 days.</p>
 
-<h2>Report a player</h2>
-<p>Email us with their username and what happened. We take abuse seriously.</p>
+<h2>Report or block a player</h2>
+<p>Open a game with them (or their profile) and tap the ••• menu, then <strong>Report</strong> or <strong>Block</strong>. Blocked players can’t add, invite or message you; unblock them any time under Friends. We review every report within 24 hours. You can also email us.</p>
 @endsection

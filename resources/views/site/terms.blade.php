@@ -14,7 +14,7 @@
     <li>Don’t send spam, illegal content, or anything sexual or hateful.</li>
     <li>Don’t attempt to disrupt, overload or gain unauthorised access to the service.</li>
 </ul>
-<p>We may remove content or suspend accounts that break these rules. To report a player or message, email <a href="mailto:{{ $mail }}">{{ $mail }}</a>.</p>
+<p><strong>There is no tolerance for objectionable content or abusive users.</strong> You can report or block any player from the menu in a game or on their profile. We review every report within 24 hours and remove offending content and accounts. You can also email <a href="mailto:{{ $mail }}">{{ $mail }}</a>.</p>
 
 <h2>Your content</h2>
 <p>You own the messages you write. You give us permission to store and deliver them to the players you send them to, as needed to run the app.</p>

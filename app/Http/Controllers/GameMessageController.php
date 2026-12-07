@@ -33,6 +33,7 @@ class GameMessageController extends Controller
         $user = $request->user();
         abort_unless($game->isPlayer($user), 404);
         abort_unless($game->white_id && $game->black_id, 409, 'There is no one to chat with yet.');
+        abort_if($game->status === Game::FINISHED && $game->termination === 'blocked', 403, 'This conversation has ended.');
         abort_unless($game->chatEnabled(), 403, 'Chat is not enabled for this game.');
 
         $message = $game->messages()->create(['user_id' => $user->id, 'body' => trim($data['body'])]);

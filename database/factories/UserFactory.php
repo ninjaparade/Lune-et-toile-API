@@ -27,6 +27,7 @@ class UserFactory extends Factory
             'name' => fake()->name(),
             'username' => fake()->unique()->regexify('[a-z]{6,12}'),
             'email' => fake()->unique()->safeEmail(),
+            'apps' => ['chess', 'cribbage'],
             'password' => static::$password ??= Hash::make('password'),
         ];
     }

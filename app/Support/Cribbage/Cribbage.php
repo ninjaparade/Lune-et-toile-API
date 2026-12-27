@@ -18,19 +18,24 @@ class Cribbage
 
     public const DEFAULT_TARGET = 121;
 
+    /** Running totals per seat, for players' stats. */
+    public const NO_STATS = ['hands' => 0, 'hand_points' => 0, 'best_hand' => 0, 'cribs' => 0, 'crib_points' => 0, 'pegging_points' => 0];
+
     /**
      * @param  list<string>|null  $deck  a fixed deck for tests (dealt from the top)
      */
-    public static function start(int $target, ?string $dealer = null, ?array $deck = null): array
+    public static function start(int $target, ?string $dealer = null, ?array $deck = null, bool $manualCount = false): array
     {
         $state = [
             'target' => $target,
+            'manual_count' => $manualCount,
             'dealer' => self::other($dealer ?? (random_int(0, 1) ? 'white' : 'black')),
             'round' => 0,
             'scores' => ['white' => 0, 'black' => 0],
             'winner' => null,
             'last_round' => null,
             'version' => 0,
+            'stats' => ['white' => self::NO_STATS, 'black' => self::NO_STATS],
         ];
         self::deal($state, $deck);
 
@@ -52,6 +57,7 @@ class Cribbage
         return match ($state['phase']) {
             'discard' => array_values(array_filter(['white', 'black'], fn ($seat) => count($state['hands'][$seat]) === 6)),
             'pegging' => [$state['pegging']['turn']],
+            'count' => array_values(array_diff(['white', 'black'], array_keys($state['claims']))),
             default => [],
         };
     }
@@ -145,11 +151,12 @@ class Cribbage
     public static function view(array $state, ?string $seat): array
     {
         if (! isset($state['phase'])) {
-            return ['target' => $state['target'], 'phase' => 'waiting']; // not dealt until accepted
+            return ['target' => $state['target'], 'manual_count' => $state['manual_count'] ?? false, 'phase' => 'waiting']; // not dealt until accepted
         }
 
         return [
             'target' => $state['target'],
+            'manual_count' => $state['manual_count'] ?? false,
             'round' => $state['round'],
             'dealer' => $state['dealer'],
             'phase' => $state['phase'],
@@ -166,6 +173,8 @@ class Cribbage
             'played' => $state['played'],
             'log' => $state['log'],
             'last_round' => $state['last_round'],
+            // While counting by hand, the crib is turned over and players see who has counted.
+            ...($state['phase'] === 'count' ? ['crib' => $state['crib'], 'counted' => array_keys($state['claims'])] : []),
         ];
     }
 
@@ -191,28 +200,95 @@ class Cribbage
         $state['log'] = [];
     }
 
-    /** Count the hands (non-dealer, dealer, then crib) and deal the next one. */
+    /**
+     * Pegging is over. Count the hands automatically, or with manual counting wait for each
+     * player to count their own.
+     */
     private static function show(array &$state): void
+    {
+        $state['counts'] = self::counts($state);
+        if ($state['manual_count'] ?? false) {
+            $state['phase'] = 'count';
+            $state['claims'] = [];
+
+            return;
+        }
+
+        self::settle($state);
+    }
+
+    /**
+     * Manual counting: what a player says their hand (and, for the dealer, the crib) is
+     * worth. Claiming more than it's worth is refused; points left uncounted are lost.
+     */
+    public static function claim(array &$state, string $seat, int $hand, ?int $crib = null): void
+    {
+        self::ensure($state['phase'] === 'count', "It's not time to count.");
+        self::ensure(! isset($state['claims'][$seat]), "You've already counted.");
+        $isDealer = $state['dealer'] === $seat;
+        self::ensure(! $isDealer || $crib !== null, 'Count your crib too.');
+
+        foreach ($state['counts'] as $count) {
+            if ($count['seat'] !== $seat) {
+                continue;
+            }
+            $claimed = $count['what'] === 'crib' ? $crib : $hand;
+            self::ensure($claimed >= 0 && $claimed <= $count['total'], "That's more than your {$count['what']} is worth. Count again.");
+        }
+
+        $state['claims'][$seat] = ['hand' => $hand, 'crib' => $isDealer ? $crib : null];
+        $state['version']++;
+
+        if (count($state['claims']) === 2) {
+            self::settle($state);
+        }
+    }
+
+    /**
+     * Score the counted hands in order (non-dealer first, so they can win before the
+     * dealer counts), then deal the next hand.
+     *
+     * @return list<array{seat: string, what: string, items: list<array>, total: int, cards: list<string>}>
+     */
+    private static function counts(array $state): array
     {
         $dealer = $state['dealer'];
         $pone = self::other($dealer);
-        $counts = [
-            ['seat' => $pone, 'what' => 'hand', ...Scoring::hand($state['kept'][$pone], $state['starter'])],
-            ['seat' => $dealer, 'what' => 'hand', ...Scoring::hand($state['kept'][$dealer], $state['starter'])],
-            ['seat' => $dealer, 'what' => 'crib', ...Scoring::hand($state['crib'], $state['starter'], isCrib: true)],
+
+        return [
+            ['seat' => $pone, 'what' => 'hand', ...Scoring::hand($state['kept'][$pone], $state['starter']), 'cards' => $state['kept'][$pone]],
+            ['seat' => $dealer, 'what' => 'hand', ...Scoring::hand($state['kept'][$dealer], $state['starter']), 'cards' => $state['kept'][$dealer]],
+            ['seat' => $dealer, 'what' => 'crib', ...Scoring::hand($state['crib'], $state['starter'], isCrib: true), 'cards' => $state['crib']],
         ];
-        $cards = ['hand' => fn ($seat) => $state['kept'][$seat], 'crib' => fn () => $state['crib']];
+    }
+
+    private static function settle(array &$state): void
+    {
+        $counts = $state['counts'];
+        $claims = $state['claims'] ?? null;
+        foreach ($counts as $i => $count) {
+            // With manual counting a player scores what they counted, which may be less.
+            $counts[$i]['claimed'] = $claims ? $claims[$count['seat']][$count['what']] : $count['total'];
+        }
 
         $state['last_round'] = [
             'round' => $state['round'],
-            'dealer' => $dealer,
+            'dealer' => $state['dealer'],
             'starter' => $state['starter'],
             'pegging' => $state['log'],
-            'counts' => array_map(fn ($c) => [...$c, 'cards' => $cards[$c['what']]($c['seat'])], $counts),
+            'counts' => $counts,
         ];
+        unset($state['counts'], $state['claims']);
 
         foreach ($counts as $count) {
-            self::award($state, $count['seat'], $count['items'], log: false);
+            self::record($state, $count['seat'], $count['what'], $count['claimed']);
+        }
+
+        foreach ($counts as $count) {
+            $items = $claims
+                ? [['kind' => 'counted', 'cards' => $count['cards'], 'points' => $count['claimed']]]
+                : $count['items'];
+            self::award($state, $count['seat'], $items, log: false);
             if ($state['phase'] === 'finished') {
                 return;
             }
@@ -231,12 +307,29 @@ class Cribbage
             $state['scores'][$seat] = min($state['scores'][$seat] + $item['points'], $state['target']);
             if ($log) {
                 $state['log'][] = ['seat' => $seat, ...$item];
+                $state['stats'][$seat] ??= self::NO_STATS;
+                $state['stats'][$seat]['pegging_points'] += $item['points'];
             }
             if ($state['scores'][$seat] >= $state['target']) {
                 $state['phase'] = 'finished';
                 $state['winner'] = $seat;
             }
         }
+    }
+
+    /** Add a counted hand or crib to the seat's running stats. */
+    private static function record(array &$state, string $seat, string $what, int $points): void
+    {
+        $stats = $state['stats'][$seat] ?? self::NO_STATS;
+        if ($what === 'crib') {
+            $stats['cribs']++;
+            $stats['crib_points'] += $points;
+        } else {
+            $stats['hands']++;
+            $stats['hand_points'] += $points;
+            $stats['best_hand'] = max($stats['best_hand'], $points);
+        }
+        $state['stats'][$seat] = $stats;
     }
 
     private static function canPlay(array $state, string $seat): bool

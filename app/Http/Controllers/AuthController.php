@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\RecordApp;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -80,6 +81,8 @@ class AuthController extends Controller
 
     private function tokenResponse(User $user, string $deviceName, int $status = 200): JsonResponse
     {
+        RecordApp::record($user, request()->header('X-Etoile-App'));
+
         return response()->json([
             'token' => $user->createToken($deviceName)->plainTextToken,
             'user' => new UserResource($user),

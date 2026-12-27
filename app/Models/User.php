@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Events\GameUpdated;
+use App\Support\Cribbage\Cribbage;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -41,6 +42,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'apps' => 'array',
             'password' => 'hashed',
             'ad_free' => 'boolean',
             'chat_enabled' => 'boolean',
@@ -190,6 +192,46 @@ class User extends Authenticatable
                 $this->befriend($invitation->inviter);
                 $invitation->delete();
             });
+    }
+
+    /** Whether they've signed in to this game's app. */
+    public function hasApp(string $type): bool
+    {
+        return in_array($type, $this->apps ?? [], true);
+    }
+
+    /**
+     * Averages across every cribbage game this player has played (hands are counted as
+     * they finish, so games in progress count too).
+     *
+     * @return array{hands: int, average_hand: float, average_crib: float, average_pegging: float, best_hand: int}
+     */
+    public function cribbageStats(): array
+    {
+        $totals = Cribbage::NO_STATS;
+        Game::ofType(Game::CRIBBAGE)
+            ->where(fn (Builder $q) => $q->where('white_id', $this->id)->orWhere('black_id', $this->id))
+            ->whereNotNull('state')
+            ->get(['white_id', 'black_id', 'state'])
+            ->each(function (Game $game) use (&$totals) {
+                $stats = $game->state['stats'][$game->seatOf($this)] ?? null;
+                if (! $stats) {
+                    return;
+                }
+                foreach ($stats as $key => $value) {
+                    $totals[$key] = $key === 'best_hand' ? max($totals[$key], $value) : $totals[$key] + $value;
+                }
+            });
+
+        $average = fn (int $points, int $count) => $count ? round($points / $count, 1) : 0.0;
+
+        return [
+            'hands' => $totals['hands'],
+            'average_hand' => $average($totals['hand_points'], $totals['hands']),
+            'average_crib' => $average($totals['crib_points'], $totals['cribs']),
+            'average_pegging' => $average($totals['pegging_points'], $totals['hands']),
+            'best_hand' => $totals['best_hand'],
+        ];
     }
 
     /**

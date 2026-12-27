@@ -20,6 +20,8 @@ class PlayerResource extends JsonResource
             'uid' => $this->uid,
             'username' => $this->username,
             'name' => $this->name,
+            // Which game apps they have, so friends know who can play what.
+            'apps' => $this->apps ?? [],
         ];
     }
 }

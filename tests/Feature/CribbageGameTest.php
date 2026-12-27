@@ -109,3 +109,80 @@ it('counts cribbage turns in the cribbage badge only', function () {
 
     expect($yaz->pendingCount('cribbage'))->toBe(1)->and($yaz->pendingCount())->toBe(0);
 });
+
+it('advises a player on their own discard only while they are choosing', function () {
+    [$yaz, $andy, $game] = cribbageGame();
+    $hand = $game->state['hands']['white'];
+
+    $advice = $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}/cribbage/advice")->assertOk();
+    expect($advice->json('data.options'))->toHaveCount(3)
+        ->and(array_diff($advice->json('data.options.0.discard'), $hand))->toBeEmpty();
+
+    $outsider = User::factory()->create();
+    $this->actingAs($outsider)->getJson("/api/v1/games/{$game->uid}/cribbage/advice")->assertNotFound();
+
+    $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/cribbage", [
+        'action' => 'discard', 'cards' => array_slice($hand, 0, 2), 'version' => $game->state['version'],
+    ])->assertOk();
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}/cribbage/advice")->assertConflict();
+});
+
+it('lets cribbage players chat when both have chat turned on', function () {
+    [$yaz, $andy, $game] = cribbageGame();
+    $yaz->forceFill(['chat_enabled' => true])->save();
+    $andy->forceFill(['chat_enabled' => true])->save();
+
+    $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => 'Fifteen two!'])->assertCreated();
+    $this->actingAs($andy)->getJson("/api/v1/games/{$game->uid}/messages")->assertOk()->assertJsonPath('data.0.body', 'Fifteen two!');
+});
+
+it('keeps a separate head-to-head record for cribbage', function () {
+    [$yaz, $andy, $game] = cribbageGame();
+    $game->update(['status' => Game::FINISHED, 'result' => '1-0', 'termination' => 'points']);
+    Game::create(['created_by' => $yaz->id, 'white_id' => $andy->id, 'black_id' => $yaz->id, 'status' => Game::FINISHED, 'result' => '1-0']);
+
+    $this->actingAs($yaz)->getJson("/api/v1/players/{$andy->username}?type=cribbage")
+        ->assertJsonPath('data.head_to_head', ['wins' => 1, 'losses' => 0, 'draws' => 0]);
+    $this->actingAs($yaz)->getJson("/api/v1/players/{$andy->username}")
+        ->assertJsonPath('data.head_to_head', ['wins' => 0, 'losses' => 1, 'draws' => 0]);
+});
+
+it('shows a player their cribbage stats', function () {
+    [$yaz, $andy, $game] = cribbageGame();
+    $state = $game->state;
+    $state['stats']['white'] = ['hands' => 4, 'hand_points' => 30, 'best_hand' => 16, 'cribs' => 2, 'crib_points' => 9, 'pegging_points' => 14];
+    $game->update(['state' => $state]);
+
+    $this->actingAs($yaz)->getJson("/api/v1/players/{$yaz->username}?type=cribbage")
+        ->assertJsonPath('data.stats', ['hands' => 4, 'average_hand' => 7.5, 'average_crib' => 4.5, 'average_pegging' => 3.5, 'best_hand' => 16]);
+    $this->actingAs($yaz)->getJson("/api/v1/players/{$yaz->username}")->assertJsonPath('data.stats', null);
+});
+
+it('starts a manual-count game and takes counts through the API', function () {
+    [$yaz, $andy] = User::factory()->count(2)->create();
+    $yaz->befriend($andy);
+    $uid = $this->actingAs($yaz)->postJson('/api/v1/games', [
+        'type' => 'cribbage', 'color' => 'white', 'friend_id' => $andy->id, 'manual_count' => true,
+    ])->assertCreated()->assertJsonPath('data.cribbage.manual_count', true)->json('data.uid');
+    $this->actingAs($andy)->postJson("/api/v1/games/{$uid}/accept")->assertOk();
+
+    $game = Game::firstWhere('uid', $uid);
+    $state = $game->state;
+    pegOut($state);
+    $game->update(['state' => $state]);
+    if ($state['phase'] !== 'count') {
+        return; // someone won in the pegging
+    }
+
+    $pone = $state['dealer'] === 'white' ? $andy : $yaz;
+    $seat = $state['dealer'] === 'white' ? 'black' : 'white';
+    $total = collect($state['counts'])->first(fn ($c) => $c['seat'] === $seat && $c['what'] === 'hand')['total'];
+
+    $this->actingAs($pone)->getJson("/api/v1/games/{$uid}")
+        ->assertJsonPath('data.cribbage.phase', 'count')
+        ->assertJsonMissingPath('data.cribbage.counts');
+    $this->actingAs($pone)->postJson("/api/v1/games/{$uid}/cribbage", ['action' => 'count', 'hand' => $total + 1, 'version' => $state['version']])
+        ->assertUnprocessable();
+    $this->actingAs($pone)->postJson("/api/v1/games/{$uid}/cribbage", ['action' => 'count', 'hand' => $total, 'version' => $state['version']])
+        ->assertOk()->assertJsonPath('data.cribbage.counted', [$seat]);
+});

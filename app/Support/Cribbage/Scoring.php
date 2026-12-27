@@ -100,6 +100,63 @@ class Scoring
     }
 
     /**
+     * Just the points for a hand, counted by rank instead of by listing combinations. Much
+     * faster than hand(), for the discard advice; tests check the two always agree.
+     *
+     * @param  list<string>  $hand
+     */
+    public static function total(array $hand, string $starter, bool $isCrib = false): int
+    {
+        $all = [...$hand, $starter];
+
+        $ways = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        $counts = [];
+        foreach ($all as $card) {
+            $value = self::value($card);
+            for ($sum = 15; $sum >= $value; $sum--) {
+                $ways[$sum] += $ways[$sum - $value];
+            }
+            $rank = self::rank($card);
+            $counts[$rank] = ($counts[$rank] ?? 0) + 1;
+        }
+        $points = $ways[15] * 2;
+
+        foreach ($counts as $count) {
+            $points += $count * ($count - 1);
+        }
+
+        for ($rank = 1; $rank <= 13;) {
+            $length = 0;
+            $ways = 1;
+            while (isset($counts[$rank + $length])) {
+                $ways *= $counts[$rank + $length];
+                $length++;
+            }
+            if ($length >= 3) {
+                $points += $length * $ways;
+            }
+            $rank += max($length, 1);
+        }
+
+        $suit = $hand[0][1];
+        if ($hand[1][1] === $suit && $hand[2][1] === $suit && $hand[3][1] === $suit) {
+            if ($starter[1] === $suit) {
+                $points += 5;
+            } elseif (! $isCrib) {
+                $points += 4;
+            }
+        }
+
+        foreach ($hand as $card) {
+            if ($card[0] === 'J' && $card[1] === $starter[1]) {
+                $points++;
+            }
+        }
+
+        return $points;
+    }
+
+    /**
      * Longest runs (3+ consecutive ranks), counting each combination when ranks repeat
      * (a double run of three is two runs).
      *

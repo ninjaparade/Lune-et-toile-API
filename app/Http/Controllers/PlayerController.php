@@ -32,6 +32,7 @@ class PlayerController extends Controller
             'player' => new PlayerResource($player),
             'record' => $player->record(type: $type),
             'head_to_head' => $isMe ? null : $me->record($player, $type),
+            'stats' => $type === Game::CRIBBAGE ? $player->cribbageStats() : null,
             'games' => GameResource::collection($games),
         ]]);
     }

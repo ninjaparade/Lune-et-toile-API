@@ -2,11 +2,15 @@
 
 namespace App\Http\Resources;
 
+use App\Support\Cribbage\Cribbage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class GameResource extends JsonResource
 {
+    /** Broadcasts go to both players, so they never carry anyone's cards. */
+    public bool $withoutHand = false;
+
     /**
      * @return array<string, mixed>
      */
@@ -14,12 +18,17 @@ class GameResource extends JsonResource
     {
         return [
             'uid' => $this->uid,
+            'type' => $this->type,
             'status' => $this->status,
             'created_by' => $this->created_by,
             'white' => $this->white ? new PlayerResource($this->white) : null,
             'black' => $this->black ? new PlayerResource($this->black) : null,
             'invited' => $this->invited ? new PlayerResource($this->invited) : null,
             'moves' => $this->moves,
+            'cribbage' => $this->when($this->isCribbage() && $this->state, fn () => Cribbage::view(
+                $this->state,
+                $this->withoutHand ? null : ($request->user() ? $this->seatOf($request->user()) : null),
+            )),
             'result' => $this->result,
             'termination' => $this->termination,
             'chat' => $this->chatEnabled(),

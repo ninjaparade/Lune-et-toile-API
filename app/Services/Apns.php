@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\DeviceToken;
+use App\Models\Game;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -28,7 +29,7 @@ class Apns
      * Alert every device the user is signed in on. `$data` rides along in the payload
      * (e.g. the game uid the app opens when the notification is tapped).
      */
-    public function send(User $user, string $body, array $data = []): void
+    public function send(User $user, string $body, array $data = [], string $app = Game::CHESS): void
     {
         if (! $this->isConfigured()) {
             return;
@@ -37,11 +38,11 @@ class Apns
         $payload = [...$data, 'aps' => [
             'alert' => ['body' => $body],
             'sound' => 'default',
-            'badge' => $user->pendingCount(),
+            'badge' => $user->pendingCount($app),
             'thread-id' => $data['game'] ?? 'etoile',
         ]];
 
-        foreach ($user->deviceTokens as $device) {
+        foreach ($user->deviceTokens()->where('app', $app)->get() as $device) {
             $this->deliver($device, $payload);
         }
     }
@@ -52,7 +53,7 @@ class Apns
             $response = Http::withOptions(['version' => 2.0])
                 ->withToken($this->providerToken(), 'bearer')
                 ->withHeaders([
-                    'apns-topic' => config('services.apn.bundle_id'),
+                    'apns-topic' => config("services.apn.bundle_ids.{$device->app}"),
                     'apns-push-type' => 'alert',
                     'apns-priority' => '10',
                 ])

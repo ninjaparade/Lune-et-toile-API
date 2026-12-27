@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Game;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,7 +19,7 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'username' => $this->username,
             'email' => $this->email,
-            'record' => $this->record(),
+            'record' => $this->record(type: Game::typeFrom($request)),
             'preferences' => $this->gamePreferences(),
             'ad_free' => $this->ad_free,
             'chat_enabled' => $this->chat_enabled,

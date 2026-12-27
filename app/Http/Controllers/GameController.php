@@ -6,6 +6,7 @@ use App\Events\GameUpdated;
 use App\Http\Resources\GameResource;
 use App\Models\Game;
 use App\Models\User;
+use App\Support\Cribbage\Cribbage;
 use App\Support\GamePush;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -19,7 +20,7 @@ class GameController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $games = Game::involving($request->user())->with(self::RELATIONS)->latest('updated_at')->get();
+        $games = Game::ofType(Game::typeFrom($request))->involving($request->user())->with(self::RELATIONS)->latest('updated_at')->get();
 
         return GameResource::collection($games);
     }
@@ -32,12 +33,18 @@ class GameController extends Controller
         $data = $request->validate([
             'color' => ['required', Rule::in(['white', 'black', 'random'])],
             'friend_id' => ['nullable', 'integer'],
+            'type' => ['nullable', Rule::in(Game::TYPES)],
+            'target' => ['nullable', 'integer', Rule::in(Cribbage::TARGETS)],
         ]);
+        $type = $data['type'] ?? Game::CHESS;
 
         $user = $request->user();
         $color = $data['color'] === 'random' ? (random_int(0, 1) ? 'white' : 'black') : $data['color'];
 
         $game = Game::create([
+            'type' => $type,
+            // Cribbage keeps the length here until the cards are dealt on accept.
+            'state' => $type === Game::CRIBBAGE ? ['target' => $data['target'] ?? Cribbage::DEFAULT_TARGET] : null,
             'created_by' => $user->id,
             "{$color}_id" => $user->id,
             'invited_id' => isset($data['friend_id']) ? $this->friendOf($user, $data['friend_id'])->id : null,
@@ -82,6 +89,7 @@ class GameController extends Controller
             $game->white_id ? 'black_id' : 'white_id' => $user->id,
             'invited_id' => null,
             'status' => Game::ACTIVE,
+            'state' => $game->isCribbage() ? Cribbage::start($game->state['target'] ?? Cribbage::DEFAULT_TARGET) : $game->state,
         ]);
         GameUpdated::send($game->load(self::RELATIONS));
         GamePush::accepted($game, $user);
@@ -140,7 +148,8 @@ class GameController extends Controller
         $user = $request->user();
         abort_unless($game->isPlayer($user), 404);
         abort_unless($game->status === Game::ACTIVE, 409, 'This game is not in progress.');
-        abort_if($game->playerToMoveId() === $user->id, 409, "It's your move.");
+        $opponentId = $game->white_id === $user->id ? $game->black_id : $game->white_id;
+        abort_unless(in_array($opponentId, $game->playerIdsToAct(), true), 409, "It's your move.");
 
         $color = $game->white_id === $user->id ? 'white' : 'black';
         if ($next = $game->nextNudgeAt($color)) {

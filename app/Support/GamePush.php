@@ -33,6 +33,11 @@ class GamePush
 
     public static function moved(Game $game, User $by): void
     {
+        if ($game->isCribbage()) {
+            self::cribbage($game, $by);
+
+            return;
+        }
         $body = match (true) {
             $game->status !== Game::FINISHED => "It's your move.",
             $game->result === '1/2-1/2' => 'The game ended in a draw.',
@@ -56,6 +61,17 @@ class GamePush
         self::send(self::opponentOf($game, $by), 'You have a new message.', $game);
     }
 
+    /** Only tell the opponent when it has become their turn (or the game ended). */
+    private static function cribbage(Game $game, User $by): void
+    {
+        $opponent = self::opponentOf($game, $by);
+        if ($game->status === Game::FINISHED) {
+            self::send($opponent, 'Game over — you lost this one.', $game);
+        } elseif ($opponent && in_array($opponent->id, $game->playerIdsToAct(), true)) {
+            self::send($opponent, "It's your turn.", $game);
+        }
+    }
+
     private static function opponentOf(Game $game, User $player): ?User
     {
         return $game->white_id === $player->id ? $game->black : $game->white;
@@ -67,6 +83,6 @@ class GamePush
             return;
         }
 
-        defer(fn () => app(Apns::class)->send($to, $body, ['game' => $game->uid]));
+        defer(fn () => app(Apns::class)->send($to, $body, ['game' => $game->uid], $game->type));
     }
 }

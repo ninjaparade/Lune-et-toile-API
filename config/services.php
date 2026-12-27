@@ -35,7 +35,10 @@ return [
         'key_base64' => env('APN_KEY_BASE64'),
         'key_id' => env('APN_KEY_ID'),
         'team_id' => env('APN_TEAM_ID', 'U4L693DAJG'),
-        'bundle_id' => env('APN_BUNDLE_ID', 'com.ninjaparade.etoile'),
+        'bundle_ids' => [
+            'chess' => env('APN_BUNDLE_ID', 'com.ninjaparade.etoile'),
+            'cribbage' => env('APN_CRIBBAGE_BUNDLE_ID', 'com.ninjaparade.etoile.cribbage'),
+        ],
     ],
 
     'slack' => [

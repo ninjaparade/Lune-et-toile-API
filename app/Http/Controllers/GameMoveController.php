@@ -27,6 +27,7 @@ class GameMoveController extends Controller
 
         $user = $request->user();
         abort_unless($game->isPlayer($user), 404);
+        abort_if($game->isCribbage(), 409, 'Cribbage games take cards, not moves.');
 
         $game = DB::transaction(function () use ($game, $data, $user) {
             $game = Game::whereKey($game->id)->lockForUpdate()->firstOrFail();

@@ -11,9 +11,11 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'username', 'email', 'password'])]
@@ -21,7 +23,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasUlids, Notifiable;
+    use HasApiTokens, HasFactory, HasUlids, Notifiable, SoftDeletes;
 
     /**
      * The shareable ULID goes in `uid`; the integer `id` stays the primary key.
@@ -76,19 +78,19 @@ class User extends Authenticatable
     /**
      * Games waiting on this player — their move or an invitation. Used as the app badge.
      */
-    public function pendingCount(): int
+    public function pendingCount(string $type = Game::CHESS): int
     {
-        $invites = Game::where('status', Game::WAITING)->where('invited_id', $this->id)->count();
-        $turns = Game::involving($this)->where('status', Game::ACTIVE)->get(['white_id', 'black_id', 'moves'])
-            ->filter(fn (Game $game) => $game->playerToMoveId() === $this->id)
+        $invites = Game::ofType($type)->where('status', Game::WAITING)->where('invited_id', $this->id)->count();
+        $turns = Game::ofType($type)->involving($this)->where('status', Game::ACTIVE)->get()
+            ->filter(fn (Game $game) => in_array($this->id, $game->playerIdsToAct(), true))
             ->count();
 
         return $invites + $turns;
     }
 
     /**
-     * Remove the player and everything personal to them. Opponents keep finished games
-     * (the seat becomes empty); games in progress end as a resignation.
+     * Remove the player and everything personal to them. The row stays (soft deleted, as
+     * "Deleted player") so opponents keep their games; games in progress end as a resignation.
      */
     public function deleteAccount(): void
     {
@@ -99,17 +101,27 @@ class User extends Authenticatable
 
                 return;
             }
-            $opponentId = $game->white_id === $this->id ? $game->black_id : $game->white_id;
             if ($game->status === Game::ACTIVE) {
                 $game->forceFill(['status' => Game::FINISHED, 'termination' => 'resignation',
                     'result' => $game->white_id === $this->id ? '0-1' : '1-0']);
             }
-            // created_by cascades on delete, so hand the game to the opponent.
-            $game->forceFill(['created_by' => $opponentId ?? $game->created_by])->save();
+            $game->save();
             GameUpdated::send($game->load(['white', 'black', 'invited']));
         });
 
         $this->tokens()->delete();
+        $this->deviceTokens()->delete();
+        $this->friends()->detach();
+        DB::table('friendships')->where('friend_id', $this->id)->delete();
+        Invitation::where('inviter_id', $this->id)->delete();
+
+        // Keep the username (reserved, shown on old games); drop everything else personal.
+        $this->forceFill([
+            'name' => 'Deleted player',
+            'email' => "deleted-{$this->uid}@deleted.invalid",
+            'password' => Str::random(64),
+            'chat_enabled' => false,
+        ])->save();
         $this->delete();
     }
 
@@ -183,9 +195,9 @@ class User extends Authenticatable
     /**
      * Finished games this user played, optionally only those against `$opponent`.
      */
-    public function finishedGames(?User $opponent = null): Builder
+    public function finishedGames(?User $opponent = null, string $type = Game::CHESS): Builder
     {
-        return Game::query()
+        return Game::ofType($type)
             ->where('status', Game::FINISHED)
             ->where('result', '!=', '*')
             ->where(fn (Builder $q) => $q->where('white_id', $this->id)->orWhere('black_id', $this->id))
@@ -198,11 +210,11 @@ class User extends Authenticatable
      *
      * @return array{wins: int, losses: int, draws: int}
      */
-    public function record(?User $opponent = null): array
+    public function record(?User $opponent = null, string $type = Game::CHESS): array
     {
         $record = ['wins' => 0, 'losses' => 0, 'draws' => 0];
 
-        foreach ($this->finishedGames($opponent)->get(['white_id', 'black_id', 'result']) as $game) {
+        foreach ($this->finishedGames($opponent, $type)->get(['white_id', 'black_id', 'result']) as $game) {
             $won = ($game->white_id === $this->id && $game->result === '1-0')
                 || ($game->black_id === $this->id && $game->result === '0-1');
             $key = match (true) {

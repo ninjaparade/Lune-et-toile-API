@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\GameResource;
 use App\Http\Resources\PlayerResource;
+use App\Models\Game;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,8 @@ class PlayerController extends Controller
         $isMe = $me->is($player);
         abort_unless($isMe || $me->isFriendsWith($player), 404);
 
-        $games = $player->finishedGames($isMe ? null : $me)
+        $type = Game::typeFrom($request);
+        $games = $player->finishedGames($isMe ? null : $me, $type)
             ->with(['white', 'black', 'invited'])
             ->latest('updated_at')
             ->limit(100)
@@ -28,8 +30,8 @@ class PlayerController extends Controller
 
         return response()->json(['data' => [
             'player' => new PlayerResource($player),
-            'record' => $player->record(),
-            'head_to_head' => $isMe ? null : $me->record($player),
+            'record' => $player->record(type: $type),
+            'head_to_head' => $isMe ? null : $me->record($player, $type),
             'games' => GameResource::collection($games),
         ]]);
     }

@@ -6,6 +6,7 @@ use Database\Seeders\DemoSeeder;
 
 it('deletes an account after checking the password, keeping opponents\' history', function () {
     [$me, $them] = User::factory()->count(2)->create();
+    $email = $me->email;
     $finished = Game::create(['created_by' => $me->id, 'white_id' => $me->id, 'black_id' => $them->id, 'status' => Game::FINISHED, 'result' => '1-0']);
     $active = Game::create(['created_by' => $me->id, 'white_id' => $me->id, 'black_id' => $them->id, 'status' => Game::ACTIVE]);
     $waiting = Game::create(['created_by' => $me->id, 'white_id' => $me->id, 'invited_id' => $them->id, 'status' => Game::WAITING]);
@@ -13,10 +14,27 @@ it('deletes an account after checking the password, keeping opponents\' history'
     $this->actingAs($me)->deleteJson('/api/v1/me', ['password' => 'wrong'])->assertUnprocessable();
     $this->actingAs($me)->deleteJson('/api/v1/me', ['password' => 'password'])->assertNoContent();
 
+    $deleted = User::withTrashed()->find($me->id);
+
     expect(User::find($me->id))->toBeNull()
+        ->and($deleted->name)->toBe('Deleted player')
+        ->and($deleted->email)->not->toBe($email)
+        ->and($deleted->username)->toBe($me->username)
         ->and(Game::find($waiting->id))->toBeNull()
-        ->and($finished->fresh())->white_id->toBeNull()->created_by->toBe($them->id)
+        ->and($finished->fresh())->white_id->toBe($me->id)
         ->and($active->fresh())->status->toBe(Game::FINISHED)->result->toBe('0-1');
+
+    // The opponent still sees the game, and who it was against.
+    $this->actingAs($them)->getJson("/api/v1/games/{$finished->uid}")
+        ->assertOk()->assertJsonPath('data.white.name', 'Deleted player');
+
+    // The account can't sign in or be friended, and its username is free for someone new.
+    $this->postJson('/api/v1/login', ['email' => $email, 'password' => 'password'])->assertUnprocessable();
+    $this->actingAs($them)->postJson('/api/v1/friends', ['username' => $me->username])->assertUnprocessable();
+    auth()->forgetGuards();
+    $this->postJson('/api/v1/register', ['name' => 'New', 'username' => $me->username, 'email' => 'new@example.com', 'password' => 'password123', 'password_confirmation' => 'password123', 'device_name' => 'test'])
+        ->assertCreated();
+    $this->actingAs($them)->postJson('/api/v1/friends', ['username' => $me->username])->assertCreated()->assertJsonPath('data.name', 'New');
 });
 
 it('reserves the demo prefix and treats usernames case-insensitively', function () {

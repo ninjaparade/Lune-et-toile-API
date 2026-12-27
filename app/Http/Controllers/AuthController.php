@@ -10,6 +10,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
@@ -24,7 +25,7 @@ class AuthController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'username' => ['required', 'string', 'min:3', 'max:20', 'alpha_dash:ascii', 'not_regex:/^demo/', 'unique:users,username'],
+            'username' => ['required', 'string', 'min:3', 'max:20', 'alpha_dash:ascii', 'not_regex:/^demo/', Rule::unique('users', 'username')->withoutTrashed()],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', Password::min(8)],
             'device_name' => ['required', 'string', 'max:255'],

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BlockController;
+use App\Http\Controllers\CribbageController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\FriendController;
 use App\Http\Controllers\GameController;
@@ -46,6 +47,7 @@ Route::prefix('v1')->group(function () {
         Route::post('games/{game}/resign', [GameController::class, 'resign']);
         Route::post('games/{game}/nudge', [GameController::class, 'nudge']);
         Route::post('games/{game}/moves', [GameMoveController::class, 'store']);
+        Route::post('games/{game}/cribbage', [CribbageController::class, 'store']);
         Route::get('games/{game}/messages', [GameMessageController::class, 'index']);
         Route::post('games/{game}/messages', [GameMessageController::class, 'store'])->middleware('throttle:30,1');
     });

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DeviceToken;
+use App\Models\Game;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
@@ -18,11 +19,12 @@ class DeviceController extends Controller
         $data = $request->validate([
             'token' => ['required', 'string', 'regex:/\A[0-9a-f]{64,200}\z/i'],
             'environment' => ['required', Rule::in(DeviceToken::ENVIRONMENTS)],
+            'app' => ['nullable', Rule::in(Game::TYPES)],
         ]);
 
         DeviceToken::updateOrCreate(
             ['token' => strtolower($data['token'])],
-            ['user_id' => $request->user()->id, 'environment' => $data['environment']],
+            ['user_id' => $request->user()->id, 'environment' => $data['environment'], 'app' => $data['app'] ?? Game::CHESS],
         );
 
         return response()->noContent();

@@ -57,6 +57,9 @@ class GameUpdated implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return ['game' => (new GameResource($this->game->loadMissing(['white', 'black', 'invited'])))->resolve()];
+        $resource = new GameResource($this->game->loadMissing(['white', 'black', 'invited']));
+        $resource->withoutHand = true;
+
+        return ['game' => $resource->resolve()];
     }
 }

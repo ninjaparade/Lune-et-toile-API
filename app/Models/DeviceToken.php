@@ -9,7 +9,7 @@ class DeviceToken extends Model
 {
     public const ENVIRONMENTS = ['sandbox', 'production'];
 
-    protected $fillable = ['user_id', 'token', 'environment'];
+    protected $fillable = ['user_id', 'token', 'environment', 'app'];
 
     public function user(): BelongsTo
     {

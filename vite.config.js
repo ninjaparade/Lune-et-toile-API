@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
+import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
     plugins: [
-        laravel({ input: ['resources/css/site.css'], refresh: true }),
+        laravel({ input: ['resources/css/site.css', 'resources/css/admin.css', 'resources/js/admin.tsx'], refresh: true }),
+        react(),
         tailwindcss(),
     ],
 });

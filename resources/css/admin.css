@@ -1,0 +1,10 @@
+@import 'tailwindcss';
+@source '../js';
+
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --color-night: #0d0f24;
+    --color-dusk: #171a3a;
+    --color-lilac: #a9a6ff;
+    --color-ember: #e0784a;
+}

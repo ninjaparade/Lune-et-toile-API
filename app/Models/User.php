@@ -43,6 +43,7 @@ class User extends Authenticatable
             'ad_free' => 'boolean',
             'chat_enabled' => 'boolean',
             'is_demo' => 'boolean',
+            'is_admin' => 'boolean',
             'preferences' => 'array',
         ];
     }

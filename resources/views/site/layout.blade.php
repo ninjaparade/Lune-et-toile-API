@@ -3,10 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ isset($title) ? $title.' · ' : '' }}Lune et Étoile — chess with friends, at your own pace</title>
-    <meta name="description" content="Lune et Étoile is a calm, free chess app for playing friends asynchronously on iPhone and iPad. No ads, no tracking.">
+    <title>{{ isset($title) ? $title.' · ' : '' }}Lune et Étoile — old games, played slowly, with friends</title>
+    <meta name="description" content="Lune et Étoile is a small house of turn-based games for iPhone and iPad: chess now, cribbage soon. Play friends at your own pace. Free, no ads, no tracking.">
     <meta property="og:title" content="Lune et Étoile">
-    <meta property="og:description" content="Chess with friends, at your own pace.">
+    <meta property="og:description" content="Old games, played slowly, with people you like.">
     <meta property="og:image" content="{{ asset('images/01-play-with-friends-v2.webp') }}">
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.bunny.net">
@@ -20,8 +20,9 @@
             <span class="font-display text-lg">Lune et Étoile</span>
         </a>
         <nav class="flex gap-6 text-sm text-white/60">
-            <a href="{{ route('support') }}" class="hover:text-white">Support</a>
-            <a href="{{ route('privacy') }}" class="hover:text-white">Privacy</a>
+            @foreach (['chess' => 'Chess', 'cribbage' => 'Cribbage', 'support' => 'Support'] as $name => $label)
+                <a href="{{ route($name) }}" @class(['hover:text-white', 'text-white' => request()->routeIs($name)])>{{ $label }}</a>
+            @endforeach
         </nav>
     </header>
 

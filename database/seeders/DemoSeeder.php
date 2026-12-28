@@ -4,11 +4,13 @@ namespace Database\Seeders;
 
 use App\Models\Game;
 use App\Models\User;
+use App\Support\Cribbage\Cribbage;
+use App\Support\Cribbage\Scoring;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
 /**
- * The App Review account and its fake opponents, all flagged is_demo (can't be deleted,
+ * The App Review account and its fake opponents (chess and cribbage games), all flagged is_demo (can't be deleted,
  * friended by real players, or add/invite anyone). Safe to re-run: it resets their games.
  *
  *   DEMO_REVIEW_EMAIL=… DEMO_REVIEW_PASSWORD=… php artisan db:seed --class=DemoSeeder --force
@@ -47,7 +49,69 @@ class DemoSeeder extends Seeder
         Game::create(['created_by' => $margaux->id, 'white_id' => $margaux->id, 'invited_id' => $review->id, 'status' => Game::WAITING, 'moves' => []]);
         $this->game($review, $jules, 'e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7', 2000, '1-0', 'checkmate');
 
+        $this->cribbage($review, $celeste, $theo, $jules, $margaux);
+
         $this->command?->info("App Review login: {$email} / ".(config('etoile.demo.password') ? '(DEMO_REVIEW_PASSWORD)' : $password));
+    }
+
+    /**
+     * Cribbage games for the same accounts: one to discard, one mid-pegging, one waiting on the
+     * opponent, an invitation and a finished win. Dealt by the real engine, so every hand is legal.
+     */
+    private function cribbage(User $review, User $celeste, User $theo, User $jules, User $margaux): void
+    {
+        // Your turn: choose two for the crib.
+        $this->cribbageGame($review, $celeste, Cribbage::start(121), 3);
+
+        // Your turn mid-pegging: both have discarded, play until it's your card.
+        $state = Cribbage::start(121, dealer: 'black');
+        $this->discardBoth($state);
+        for ($i = 0; $i < 8 && $state['phase'] === 'pegging' && $state['pegging']['turn'] !== 'white'; $i++) {
+            $this->playFirst($state, 'black');
+        }
+        $this->cribbageGame($review, $theo, $state, 20);
+
+        // Waiting on Jules: you've discarded, Jules hasn't.
+        $state = Cribbage::start(61);
+        Cribbage::discard($state, 'black', array_slice($state['hands']['black'], 0, 2));
+        $this->cribbageGame($jules, $review, $state, 150);
+
+        // An invitation to a short game.
+        Game::create(['type' => Game::CRIBBAGE, 'state' => ['target' => 61], 'created_by' => $margaux->id,
+            'white_id' => $margaux->id, 'invited_id' => $review->id, 'status' => Game::WAITING, 'moves' => []]);
+
+        // A finished game you won.
+        do {
+            $state = Cribbage::start(61);
+            while ($state['phase'] !== 'finished') {
+                $state['phase'] === 'discard' ? $this->discardBoth($state) : $this->playFirst($state, $state['pegging']['turn']);
+            }
+        } while ($state['winner'] !== 'white');
+        $this->cribbageGame($review, $celeste, $state, 2500, '1-0');
+    }
+
+    private function discardBoth(array &$state): void
+    {
+        foreach (Cribbage::waitingOn($state) as $seat) {
+            Cribbage::discard($state, $seat, array_slice($state['hands'][$seat], 0, 2));
+        }
+    }
+
+    private function playFirst(array &$state, string $seat): void
+    {
+        $card = collect($state['hands'][$seat])->first(fn (string $c) => $state['pegging']['count'] + Scoring::value($c) <= 31);
+        Cribbage::play($state, $seat, $card);
+    }
+
+    private function cribbageGame(User $white, User $black, array $state, int $minutesAgo, ?string $result = null): void
+    {
+        $game = Game::create([
+            'type' => Game::CRIBBAGE, 'state' => $state, 'moves' => [],
+            'created_by' => $white->id, 'white_id' => $white->id, 'black_id' => $black->id,
+            'status' => $result ? Game::FINISHED : Game::ACTIVE,
+            'result' => $result, 'termination' => $result ? 'points' : null,
+        ]);
+        $game->forceFill(['updated_at' => now()->subMinutes($minutesAgo)])->saveQuietly();
     }
 
     private function demo(string $username, string $name, ?string $email = null, ?string $password = null): User

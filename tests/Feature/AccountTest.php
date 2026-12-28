@@ -53,7 +53,9 @@ it('seeds an App Review account that can\'t be deleted, friended, or reach real 
 
     expect($review->is_demo)->toBeTrue()
         ->and($review->friends()->pluck('username')->every(fn ($u) => str_starts_with($u, 'demo_')))->toBeTrue()
-        ->and(Game::involving($review)->count())->toBe(5);
+        ->and(Game::ofType('chess')->involving($review)->count())->toBe(5)
+        ->and(Game::ofType('cribbage')->involving($review)->count())->toBe(5)
+        ->and($review->pendingCount('cribbage'))->toBe(3); // two turns and an invitation
 
     $this->actingAs($review)->deleteJson('/api/v1/me', ['password' => 'x'])->assertForbidden();
     $this->actingAs($review)->postJson('/api/v1/friends', ['username' => $real->username])->assertForbidden();
@@ -62,5 +64,5 @@ it('seeds an App Review account that can\'t be deleted, friended, or reach real 
     $this->actingAs($real)->postJson('/api/v1/friends', ['uid' => $review->uid])->assertUnprocessable();
 
     $this->seed(DemoSeeder::class); // re-runnable
-    expect(Game::involving($review)->count())->toBe(5);
+    expect(Game::involving($review)->count())->toBe(10);
 });

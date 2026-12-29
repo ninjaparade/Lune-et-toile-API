@@ -69,7 +69,11 @@ class DemoSeeder extends Seeder
         for ($i = 0; $i < 8 && $state['phase'] === 'pegging' && $state['pegging']['turn'] !== 'white'; $i++) {
             $this->playFirst($state, 'black');
         }
-        $this->cribbageGame($review, $theo, $state, 20);
+        $pegging = $this->cribbageGame($review, $theo, $state, 20);
+        // A short conversation, so App Review sees chat (and can report it).
+        foreach ([[$theo, 'Morning! Your crib this time, go easy on me'], [$review, 'No promises. That cut was kind to you though'], [$theo, 'Fair. Good luck with the pegging']] as [$author, $body]) {
+            $pegging->messages()->create(['user_id' => $author->id, 'body' => $body]);
+        }
 
         // Waiting on Jules: you've discarded, Jules hasn't.
         $state = Cribbage::start(61);
@@ -103,7 +107,7 @@ class DemoSeeder extends Seeder
         Cribbage::play($state, $seat, $card);
     }
 
-    private function cribbageGame(User $white, User $black, array $state, int $minutesAgo, ?string $result = null): void
+    private function cribbageGame(User $white, User $black, array $state, int $minutesAgo, ?string $result = null): Game
     {
         $game = Game::create([
             'type' => Game::CRIBBAGE, 'state' => $state, 'moves' => [],
@@ -112,6 +116,8 @@ class DemoSeeder extends Seeder
             'result' => $result, 'termination' => $result ? 'points' : null,
         ]);
         $game->forceFill(['updated_at' => now()->subMinutes($minutesAgo)])->saveQuietly();
+
+        return $game;
     }
 
     private function demo(string $username, string $name, ?string $email = null, ?string $password = null): User
@@ -122,6 +128,7 @@ class DemoSeeder extends Seeder
             'email' => $email ?? "{$username}@demo.invalid",
             'password' => $password ?? Str::password(32),
             'is_demo' => true,
+            'chat_enabled' => true,
         ])->save();
 
         return $user;

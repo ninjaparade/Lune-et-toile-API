@@ -35,7 +35,6 @@ class GameController extends Controller
             'friend_id' => ['nullable', 'integer'],
             'type' => ['nullable', Rule::in(Game::TYPES)],
             'target' => ['nullable', 'integer', Rule::in(Cribbage::TARGETS)],
-            'manual_count' => ['nullable', 'boolean'],
         ]);
         $type = $data['type'] ?? Game::CHESS;
 
@@ -46,11 +45,11 @@ class GameController extends Controller
             'type' => $type,
             // Cribbage keeps the length here until the cards are dealt on accept.
             'state' => $type === Game::CRIBBAGE
-                ? ['target' => $data['target'] ?? Cribbage::DEFAULT_TARGET, 'manual_count' => (bool) ($data['manual_count'] ?? false)]
+                ? ['target' => $data['target'] ?? Cribbage::DEFAULT_TARGET]
                 : null,
             'created_by' => $user->id,
             "{$color}_id" => $user->id,
-            'invited_id' => isset($data['friend_id']) ? $this->friendOf($user, $data['friend_id'], $type)->id : null,
+            'invited_id' => isset($data['friend_id']) ? $this->invitable($user, $data['friend_id'], $type)->id : null,
         ]);
 
         GameUpdated::send($game->refresh()->load(self::RELATIONS));
@@ -75,7 +74,7 @@ class GameController extends Controller
         abort_unless($game->status === Game::WAITING, 409, 'This game already has two players.');
 
         $data = $request->validate(['friend_id' => ['required', 'integer']]);
-        $game->update(['invited_id' => $this->friendOf($user, $data['friend_id'], $game->type)->id]);
+        $game->update(['invited_id' => $this->invitable($user, $data['friend_id'], $game->type, except: $game)->id]);
         GameUpdated::send($game->load(self::RELATIONS));
         GamePush::invited($game);
 
@@ -93,7 +92,7 @@ class GameController extends Controller
             'invited_id' => null,
             'status' => Game::ACTIVE,
             'state' => $game->isCribbage()
-                ? Cribbage::start($game->state['target'] ?? Cribbage::DEFAULT_TARGET, manualCount: $game->state['manual_count'] ?? false)
+                ? Cribbage::start($game->state['target'] ?? Cribbage::DEFAULT_TARGET, manual: $game->countingBySeat())
                 : $game->state,
         ]);
         GameUpdated::send($game->load(self::RELATIONS));
@@ -165,6 +164,32 @@ class GameController extends Controller
         GamePush::nudged($game, $user);
 
         return new GameResource($game->load(self::RELATIONS));
+    }
+
+    /**
+     * A friend you may invite. In cribbage there's only ever one open invitation between two
+     * players, whoever sent it: answer or cancel that one first.
+     */
+    private function invitable(User $user, int $friendId, string $type, ?Game $except = null): User
+    {
+        $friend = $this->friendOf($user, $friendId, $type);
+
+        if ($type === Game::CRIBBAGE) {
+            $open = Game::ofType($type)->where('status', Game::WAITING)
+                ->when($except, fn ($query) => $query->whereKeyNot($except->id))
+                ->where(fn ($query) => $query
+                    ->where(fn ($q) => $q->where('invited_id', $friend->id)->where(fn ($q) => $q->where('white_id', $user->id)->orWhere('black_id', $user->id)))
+                    ->orWhere(fn ($q) => $q->where('invited_id', $user->id)->where(fn ($q) => $q->where('white_id', $friend->id)->orWhere('black_id', $friend->id))))
+                ->first();
+
+            if ($open) {
+                throw ValidationException::withMessages(['friend_id' => $open->invited_id === $user->id
+                    ? "@{$friend->username} has already invited you. Accept or decline that invitation first."
+                    : "You've already invited @{$friend->username}. Wait for them to answer, or cancel that invitation first."]);
+            }
+        }
+
+        return $friend;
     }
 
     private function friendOf(User $user, int $friendId, string $type): User

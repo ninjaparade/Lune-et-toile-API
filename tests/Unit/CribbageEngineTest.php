@@ -222,7 +222,7 @@ function pegOut(array &$state): void
 }
 
 it('waits for both players to count by hand, and refuses an overcount', function () {
-    $state = Cribbage::start(121, dealer: 'white', manualCount: true);
+    $state = Cribbage::start(121, dealer: 'white', manual: ['white' => true, 'black' => true]);
     pegOut($state);
     if ($state['phase'] === 'finished') {
         return; // won in the pegging, nothing to count
@@ -255,7 +255,7 @@ it('waits for both players to count by hand, and refuses an overcount', function
 
 it('plays whole games with manual counting', function () {
     foreach (range(1, 40) as $game) {
-        $state = Cribbage::start(61, manualCount: true);
+        $state = Cribbage::start(61, manual: ['white' => true, 'black' => true]);
         while ($state['phase'] !== 'finished') {
             pegOut($state);
             if ($state['phase'] === 'count') {

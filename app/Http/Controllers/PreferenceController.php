@@ -17,6 +17,7 @@ class PreferenceController extends Controller
         $data = $request->validate([
             'undo_seconds' => ['sometimes', 'integer', Rule::in(config('etoile.preferences.undo_seconds'))],
             'piece_set' => ['sometimes', 'string', Rule::in(config('etoile.preferences.piece_sets'))],
+            'count_by_hand' => ['sometimes', 'boolean'],
         ]);
 
         $user = $request->user();

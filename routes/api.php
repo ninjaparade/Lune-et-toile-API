@@ -50,6 +50,7 @@ Route::prefix('v1')->group(function () {
         Route::post('games/{game}/moves', [GameMoveController::class, 'store']);
         Route::post('games/{game}/cribbage', [CribbageController::class, 'store']);
         Route::get('games/{game}/cribbage/advice', [CribbageController::class, 'advice'])->middleware('throttle:30,1');
+        Route::get('games/{game}/cribbage/hint', [CribbageController::class, 'hint'])->middleware('throttle:30,1');
         Route::get('games/{game}/messages', [GameMessageController::class, 'index']);
         Route::post('games/{game}/messages', [GameMessageController::class, 'store'])->middleware('throttle:30,1');
     });

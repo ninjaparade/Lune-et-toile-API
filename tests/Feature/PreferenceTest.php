@@ -7,12 +7,14 @@ it('returns default preferences and saves changes on the account', function () {
     $yaz = User::factory()->create();
 
     $this->actingAs($yaz)->getJson('/api/v1/me')
-        ->assertJsonPath('user.preferences', ['undo_seconds' => 0, 'piece_set' => 'rhosgfx']);
+        ->assertJsonPath('user.preferences', ['undo_seconds' => 0, 'piece_set' => 'rhosgfx', 'count_by_hand' => false]);
 
     $this->actingAs($yaz)->patchJson('/api/v1/me/preferences', ['undo_seconds' => 10])
-        ->assertOk()->assertJsonPath('user.preferences', ['undo_seconds' => 10, 'piece_set' => 'rhosgfx']);
+        ->assertOk()->assertJsonPath('user.preferences', ['undo_seconds' => 10, 'piece_set' => 'rhosgfx', 'count_by_hand' => false]);
     $this->actingAs($yaz)->patchJson('/api/v1/me/preferences', ['piece_set' => 'celtic'])
-        ->assertOk()->assertJsonPath('user.preferences', ['undo_seconds' => 10, 'piece_set' => 'celtic']);
+        ->assertOk()->assertJsonPath('user.preferences', ['undo_seconds' => 10, 'piece_set' => 'celtic', 'count_by_hand' => false]);
+    $this->actingAs($yaz)->patchJson('/api/v1/me/preferences', ['count_by_hand' => true])
+        ->assertOk()->assertJsonPath('user.preferences.count_by_hand', true);
 });
 
 it('rejects preferences outside the allowed values', function () {

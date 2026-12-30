@@ -7,6 +7,7 @@ use App\Http\Resources\GameResource;
 use App\Models\Game;
 use App\Support\Cribbage\Cribbage;
 use App\Support\Cribbage\DiscardAdvisor;
+use App\Support\Cribbage\Scoring;
 use App\Support\GamePush;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,11 @@ class CribbageController extends Controller
             abort_unless($data['version'] === $game->state['version'], 409, 'Out of sync — reload the game.');
 
             $state = $game->state;
+            // Counting is each player's own setting; read it now so a change applies at the next count
+            // (never halfway through one, so a count already started finishes the way it began).
+            if ($state['phase'] !== 'count') {
+                $state['manual'] = $game->countingBySeat();
+            }
             $seat = $game->seatOf($user);
             match ($data['action']) {
                 'discard' => Cribbage::discard($state, $seat, $data['cards']),
@@ -68,6 +74,18 @@ class CribbageController extends Controller
     }
 
     /**
+     * While counting by hand: what your hand (and crib, if you're the dealer) is worth.
+     */
+    public function hint(Request $request, Game $game): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($game->isPlayer($user), 404);
+        abort_unless($game->isCribbage() && $game->status === Game::ACTIVE, 409, 'This is not a cribbage game in progress.');
+
+        return response()->json(['data' => Cribbage::hint($game->state, $game->seatOf($user))]);
+    }
+
+    /**
      * The best ways to discard your current six cards, best first (only while you're choosing).
      */
     public function advice(Request $request, Game $game): JsonResponse
@@ -84,7 +102,7 @@ class CribbageController extends Controller
 
         return response()->json(['data' => [
             'dealer' => $state['dealer'] === $seat,
-            'options' => array_slice($options, 0, 3),
+            'options' => array_map(fn (array $option) => [...$option, 'discard' => Scoring::sorted($option['discard']), 'keep' => Scoring::sorted($option['keep'])], array_slice($options, 0, 3)),
         ]]);
     }
 }

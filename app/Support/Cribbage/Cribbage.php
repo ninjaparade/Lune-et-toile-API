@@ -10,7 +10,8 @@ use Illuminate\Validation\ValidationException;
  * player columns, results and records carry over). Going is automatic: when a player
  * can't play, the turn passes without them having to say "Go". Hands are counted
  * automatically once pegging ends and the next hand is dealt straight away; the counts
- * stay in `last_round` for the app to show.
+ * stay in `last_round` for the app to show. A player who counts by hand (their own account
+ * setting, kept per seat in `manual`) is asked for their count first.
  */
 class Cribbage
 {
@@ -24,11 +25,14 @@ class Cribbage
     /**
      * @param  list<string>|null  $deck  a fixed deck for tests (dealt from the top)
      */
-    public static function start(int $target, ?string $dealer = null, ?array $deck = null, bool $manualCount = false): array
+    /**
+     * @param  array{white: bool, black: bool}|null  $manual  which seats count their own hands
+     */
+    public static function start(int $target, ?string $dealer = null, ?array $deck = null, ?array $manual = null): array
     {
         $state = [
             'target' => $target,
-            'manual_count' => $manualCount,
+            'manual' => $manual ?? ['white' => false, 'black' => false],
             'dealer' => self::other($dealer ?? (random_int(0, 1) ? 'white' : 'black')),
             'round' => 0,
             'scores' => ['white' => 0, 'black' => 0],
@@ -151,12 +155,18 @@ class Cribbage
     public static function view(array $state, ?string $seat): array
     {
         if (! isset($state['phase'])) {
-            return ['target' => $state['target'], 'manual_count' => $state['manual_count'] ?? false, 'phase' => 'waiting']; // not dealt until accepted
+            return ['target' => $state['target'], 'phase' => 'waiting']; // not dealt until accepted
+        }
+
+        $lastRound = $state['last_round'];
+        foreach ($lastRound['counts'] ?? [] as $i => $count) {
+            $lastRound['counts'][$i]['cards'] = Scoring::sorted($count['cards']);
         }
 
         return [
             'target' => $state['target'],
-            'manual_count' => $state['manual_count'] ?? false,
+            // Whether this player counts their own hands.
+            'manual_count' => $seat ? self::isManual($state, $seat) : false,
             'round' => $state['round'],
             'dealer' => $state['dealer'],
             'phase' => $state['phase'],
@@ -164,17 +174,18 @@ class Cribbage
             'winner' => $state['winner'],
             'version' => $state['version'],
             'waiting_on' => self::waitingOn($state),
-            'hand' => $seat ? $state['hands'][$seat] : null,
-            'kept' => $seat ? $state['kept'][$seat] : null,
+            // Hands are shown ace to king; cards on the count stay in the order they were played.
+            'hand' => $seat ? Scoring::sorted($state['hands'][$seat]) : null,
+            'kept' => $seat ? Scoring::sorted($state['kept'][$seat]) : null,
             'cards_left' => ['white' => count($state['hands']['white']), 'black' => count($state['hands']['black'])],
             'crib_count' => count($state['crib']),
             'starter' => $state['starter'],
             'pegging' => $state['pegging'],
             'played' => $state['played'],
             'log' => $state['log'],
-            'last_round' => $state['last_round'],
+            'last_round' => $lastRound,
             // While counting by hand, the crib is turned over and players see who has counted.
-            ...($state['phase'] === 'count' ? ['crib' => $state['crib'], 'counted' => array_keys($state['claims'])] : []),
+            ...($state['phase'] === 'count' ? ['crib' => Scoring::sorted($state['crib']), 'counted' => array_keys($state['claims'])] : []),
         ];
     }
 
@@ -200,21 +211,65 @@ class Cribbage
         $state['log'] = [];
     }
 
+    public static function isManual(array $state, string $seat): bool
+    {
+        // Games started before the per-player setting kept one flag for both seats.
+        return (bool) ($state['manual'][$seat] ?? $state['manual_count'] ?? false);
+    }
+
     /**
-     * Pegging is over. Count the hands automatically, or with manual counting wait for each
-     * player to count their own.
+     * Pegging is over. Hands of players who count automatically are counted for them; anyone
+     * who counts by hand is asked for their count before the hand is scored.
      */
     private static function show(array &$state): void
     {
         $state['counts'] = self::counts($state);
-        if ($state['manual_count'] ?? false) {
-            $state['phase'] = 'count';
-            $state['claims'] = [];
+        $manual = array_values(array_filter(['white', 'black'], fn (string $seat) => self::isManual($state, $seat)));
+        if (! $manual) {
+            self::settle($state);
 
             return;
         }
 
-        self::settle($state);
+        $state['phase'] = 'count';
+        $state['claims'] = [];
+        foreach (['white', 'black'] as $seat) {
+            if (! in_array($seat, $manual, true)) {
+                $state['claims'][$seat] = self::fullCount($state, $seat);
+            }
+        }
+    }
+
+    /** @return array{hand: int, crib: int|null} */
+    private static function fullCount(array $state, string $seat): array
+    {
+        $claim = ['hand' => 0, 'crib' => null];
+        foreach ($state['counts'] as $count) {
+            if ($count['seat'] === $seat) {
+                $claim[$count['what']] = $count['total'];
+            }
+        }
+
+        return $claim;
+    }
+
+    /**
+     * While counting by hand: what this player's hand (and crib, for the dealer) is worth,
+     * with the breakdown, for the Hint button.
+     *
+     * @return array{hand: array, crib: array|null}
+     */
+    public static function hint(array $state, string $seat): array
+    {
+        self::ensure($state['phase'] === 'count' && isset($state['counts']), "It's not time to count.");
+        $hint = ['hand' => null, 'crib' => null];
+        foreach ($state['counts'] as $count) {
+            if ($count['seat'] === $seat) {
+                $hint[$count['what']] = ['total' => $count['total'], 'items' => $count['items']];
+            }
+        }
+
+        return $hint;
     }
 
     /**
@@ -285,7 +340,8 @@ class Cribbage
         }
 
         foreach ($counts as $count) {
-            $items = $claims
+            // Counted by hand: one "counted" item. Counted for the player: the full breakdown.
+            $items = $claims && self::isManual($state, $count['seat'])
                 ? [['kind' => 'counted', 'cards' => $count['cards'], 'points' => $count['claimed']]]
                 : $count['items'];
             self::award($state, $count['seat'], $items, log: false);

@@ -29,6 +29,23 @@ class Scoring
         return $card[1];
     }
 
+    /** Suit order for showing cards: spades, hearts, diamonds, clubs. */
+    public const DISPLAY_SUITS = 'SHDC';
+
+    /**
+     * Cards in display order: ace to king, and the same rank by suit (spades, hearts, diamonds, clubs).
+     *
+     * @param  list<string>  $cards
+     * @return list<string>
+     */
+    public static function sorted(array $cards): array
+    {
+        usort($cards, fn (string $a, string $b) => [self::rank($a), strpos(self::DISPLAY_SUITS, $a[1])]
+            <=> [self::rank($b), strpos(self::DISPLAY_SUITS, $b[1])]);
+
+        return $cards;
+    }
+
     /** @return list<string> */
     public static function deck(): array
     {

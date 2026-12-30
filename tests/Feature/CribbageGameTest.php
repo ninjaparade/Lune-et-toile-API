@@ -28,9 +28,9 @@ it('deals when the invite is accepted and shows each player only their own hand'
         ->assertJsonPath('data.cribbage.phase', 'discard')
         ->assertJsonMissingPath('data.cribbage.deck')
         ->assertJsonMissingPath('data.cribbage.crib');
-    expect($mine->json('data.cribbage.hand'))->toBe($game->state['hands']['white'])
+    expect($mine->json('data.cribbage.hand'))->toBe(Scoring::sorted($game->state['hands']['white']))
         ->and($this->actingAs($andy)->getJson("/api/v1/games/{$game->uid}")->json('data.cribbage.hand'))
-        ->toBe($game->state['hands']['black']);
+        ->toBe(Scoring::sorted($game->state['hands']['black']));
 });
 
 it('defaults to 121 points', function () {
@@ -49,7 +49,7 @@ it('never broadcasts a hand', function () {
 
     $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/cribbage", [
         'action' => 'discard', 'cards' => array_slice($hand, 0, 2), 'version' => 0,
-    ])->assertOk()->assertJsonPath('data.cribbage.hand', array_slice($hand, 2));
+    ])->assertOk()->assertJsonPath('data.cribbage.hand', Scoring::sorted(array_slice($hand, 2)));
 
     Event::assertDispatched(GameUpdated::class, function (GameUpdated $event) {
         $payload = $event->broadcastWith()['game']['cribbage'];
@@ -158,13 +158,15 @@ it('shows a player their cribbage stats', function () {
     $this->actingAs($yaz)->getJson("/api/v1/players/{$yaz->username}")->assertJsonPath('data.stats', null);
 });
 
-it('starts a manual-count game and takes counts through the API', function () {
+it('asks only players who count by hand for their count, and gives them a hint', function () {
     [$yaz, $andy] = User::factory()->count(2)->create();
     $yaz->befriend($andy);
-    $uid = $this->actingAs($yaz)->postJson('/api/v1/games', [
-        'type' => 'cribbage', 'color' => 'white', 'friend_id' => $andy->id, 'manual_count' => true,
-    ])->assertCreated()->assertJsonPath('data.cribbage.manual_count', true)->json('data.uid');
+    $yaz->forceFill(['preferences' => ['count_by_hand' => true]])->save(); // Andy keeps automatic counting
+    $uid = $this->actingAs($yaz)->postJson('/api/v1/games', ['type' => 'cribbage', 'color' => 'white', 'friend_id' => $andy->id])
+        ->assertCreated()->json('data.uid');
     $this->actingAs($andy)->postJson("/api/v1/games/{$uid}/accept")->assertOk();
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$uid}")->assertJsonPath('data.cribbage.manual_count', true);
+    $this->actingAs($andy)->getJson("/api/v1/games/{$uid}")->assertJsonPath('data.cribbage.manual_count', false);
 
     $game = Game::firstWhere('uid', $uid);
     $state = $game->state;
@@ -174,15 +176,49 @@ it('starts a manual-count game and takes counts through the API', function () {
         return; // someone won in the pegging
     }
 
-    $pone = $state['dealer'] === 'white' ? $andy : $yaz;
-    $seat = $state['dealer'] === 'white' ? 'black' : 'white';
-    $total = collect($state['counts'])->first(fn ($c) => $c['seat'] === $seat && $c['what'] === 'hand')['total'];
+    $isDealer = $state['dealer'] === 'white';
+    $totals = collect($state['counts'])->where('seat', 'white')->mapWithKeys(fn ($c) => [$c['what'] => $c['total']]);
 
-    $this->actingAs($pone)->getJson("/api/v1/games/{$uid}")
+    // Andy was counted automatically; only Yaz is waited on.
+    $this->actingAs($andy)->getJson("/api/v1/games/{$uid}")
         ->assertJsonPath('data.cribbage.phase', 'count')
+        ->assertJsonPath('data.cribbage.waiting_on', ['white'])
+        ->assertJsonPath('data.cribbage.counted', ['black'])
         ->assertJsonMissingPath('data.cribbage.counts');
-    $this->actingAs($pone)->postJson("/api/v1/games/{$uid}/cribbage", ['action' => 'count', 'hand' => $total + 1, 'version' => $state['version']])
-        ->assertUnprocessable();
-    $this->actingAs($pone)->postJson("/api/v1/games/{$uid}/cribbage", ['action' => 'count', 'hand' => $total, 'version' => $state['version']])
-        ->assertOk()->assertJsonPath('data.cribbage.counted', [$seat]);
+
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$uid}/cribbage/hint")->assertOk()
+        ->assertJsonPath('data.hand.total', $totals['hand'])
+        ->assertJsonPath('data.crib.total', $isDealer ? $totals['crib'] : null);
+
+    $count = ['action' => 'count', 'version' => $state['version'], 'hand' => $totals['hand'], 'crib' => $isDealer ? $totals['crib'] : null];
+    $this->actingAs($yaz)->postJson("/api/v1/games/{$uid}/cribbage", [...$count, 'hand' => $totals['hand'] + 1])->assertUnprocessable();
+    $this->actingAs($yaz)->postJson("/api/v1/games/{$uid}/cribbage", $count)->assertOk();
+    expect(Game::firstWhere('uid', $uid)->state['phase'])->toBeIn(['discard', 'finished']);
+});
+
+it('refuses a hint when it is not time to count', function () {
+    [$yaz, , $game] = cribbageGame();
+
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}/cribbage/hint")->assertUnprocessable();
+});
+
+it('shows hands ace to king, then spades, hearts, diamonds, clubs', function () {
+    expect(Scoring::sorted(['KC', '5D', 'AS', '5S', '5C', '5H']))->toBe(['AS', '5S', '5H', '5D', '5C', 'KC']);
+});
+
+it('allows only one open cribbage invitation between two players, whoever sent it', function () {
+    [$yaz, $andy] = User::factory()->count(2)->create();
+    $yaz->befriend($andy);
+    $invite = fn (User $from, User $to) => $this->actingAs($from)->postJson('/api/v1/games', ['type' => 'cribbage', 'color' => 'random', 'friend_id' => $to->id]);
+
+    $uid = $invite($yaz, $andy)->assertCreated()->json('data.uid');
+    $invite($yaz, $andy)->assertUnprocessable()->assertJsonValidationErrors(['friend_id' => "You've already invited @{$andy->username}"]);
+    $invite($andy, $yaz)->assertUnprocessable()->assertJsonValidationErrors(['friend_id' => "@{$yaz->username} has already invited you"]);
+
+    // Chess invitations aren't affected.
+    $this->actingAs($andy)->postJson('/api/v1/games', ['color' => 'white', 'friend_id' => $yaz->id])->assertCreated();
+
+    // Once it's answered, a new one can be sent.
+    $this->actingAs($andy)->postJson("/api/v1/games/{$uid}/accept")->assertOk();
+    $invite($andy, $yaz)->assertCreated();
 });

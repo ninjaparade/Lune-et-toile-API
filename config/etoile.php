@@ -32,7 +32,7 @@ return [
     'preferences' => [
         'undo_seconds' => [0, 3, 5, 10],
         'piece_sets' => ['rhosgfx', 'celtic', 'firi', 'california'],
-        'defaults' => ['undo_seconds' => 0, 'piece_set' => 'rhosgfx'],
+        'defaults' => ['undo_seconds' => 0, 'piece_set' => 'rhosgfx', 'count_by_hand' => false],
     ],
 
 ];

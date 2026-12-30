@@ -164,6 +164,19 @@ class Game extends Model
         return count($this->moves) % 2 === 0 ? $this->white_id : $this->black_id;
     }
 
+    /**
+     * Which seats count their own cribbage hands: each player's own account setting.
+     *
+     * @return array{white: bool, black: bool}
+     */
+    public function countingBySeat(): array
+    {
+        return [
+            'white' => (bool) ($this->white?->gamePreferences()['count_by_hand'] ?? false),
+            'black' => (bool) ($this->black?->gamePreferences()['count_by_hand'] ?? false),
+        ];
+    }
+
     /** Chat is opt-in: only when both players have had it switched on. */
     public function chatEnabled(): bool
     {

@@ -27,11 +27,14 @@ class GameUpdated implements ShouldBroadcastNow
      */
     public static function send(Game $game): void
     {
-        try {
-            event(new self($game));
-        } catch (Throwable $e) {
-            report($e);
-        }
+        // After the response, so the player who acted isn't kept waiting on Pusher.
+        defer(function () use ($game) {
+            try {
+                event(new self($game));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        });
     }
 
     /**

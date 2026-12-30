@@ -58,9 +58,13 @@ return [
                 'scheme' => env('PUSHER_SCHEME', 'https'),
                 'encrypted' => true,
                 'useTLS' => env('PUSHER_SCHEME', 'https') === 'https',
+                // Per request (the library's default is 30s). Broadcasts run after the response but
+                // still hold a PHP worker, so a slow Pusher mustn't hold it for long.
+                'timeout' => 5,
             ],
             'client_options' => [
                 // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html
+                'connect_timeout' => 2,
             ],
         ],
 

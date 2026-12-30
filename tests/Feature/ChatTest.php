@@ -76,3 +76,22 @@ it('is off unless both players have chat switched on', function () {
     $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}")->assertJsonPath('data.chat', true);
     $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => 'hi'])->assertCreated();
 });
+
+it('sends only the messages after a given one', function () {
+    [$game, $yaz, $andy] = chatGame();
+    $first = $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => 'One'])->json('data.id');
+    $this->actingAs($andy)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => 'Two']);
+
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}/messages?after={$first}")
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.body', 'Two');
+});
+
+it('keeps a separate limit for chat, so a busy chat never blocks a report', function () {
+    [$game, $yaz, $andy] = chatGame();
+    foreach (range(1, 30) as $i) {
+        $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => "Message {$i}"])->assertCreated();
+    }
+
+    $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/messages", ['body' => 'One too many'])->assertTooManyRequests();
+    $this->actingAs($yaz)->postJson("/api/v1/players/{$andy->username}/report", ['reason' => 'harassment'])->assertSuccessful();
+});

@@ -50,7 +50,8 @@ class Apns
     private function deliver(DeviceToken $device, array $payload): void
     {
         try {
-            $response = Http::withOptions(['version' => 2.0])
+            // Short timeouts: this runs after the response but still holds a PHP worker.
+            $response = Http::timeout(5)->connectTimeout(2)->withOptions(['version' => 2.0])
                 ->withToken($this->providerToken(), 'bearer')
                 ->withHeaders([
                     'apns-topic' => config("services.apn.bundle_ids.{$device->app}"),

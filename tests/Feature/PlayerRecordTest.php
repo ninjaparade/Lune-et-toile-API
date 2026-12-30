@@ -47,3 +47,11 @@ it('hides players who are not your friends with 404', function () {
 
     $this->actingAs($yaz)->getJson("/api/v1/players/{$stranger->username}")->assertNotFound();
 });
+
+it('shows the record for the app that asks, by its header', function () {
+    [$me, $them] = User::factory()->count(2)->create();
+    Game::create(['type' => Game::CRIBBAGE, 'created_by' => $me->id, 'white_id' => $me->id, 'black_id' => $them->id, 'status' => Game::FINISHED, 'result' => '1-0']);
+
+    $this->actingAs($me)->getJson('/api/v1/me')->assertJsonPath('user.record.wins', 0);
+    $this->actingAs($me)->withHeader('X-Etoile-App', 'cribbage')->getJson('/api/v1/me')->assertJsonPath('user.record.wins', 1);
+});

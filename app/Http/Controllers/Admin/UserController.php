@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Game;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,12 +36,15 @@ class UserController extends Controller
                 'username' => $user->username,
                 'email' => $user->email,
                 'joined_at' => $user->created_at?->toIso8601String(),
-                'last_seen_at' => $user->last_seen_at,
+                // A bare UTC database time (an aggregate, so not cast): send it with its zone.
+                'last_seen_at' => $user->last_seen_at ? Carbon::parse($user->last_seen_at)->toIso8601String() : null,
                 'games' => $user->games_count,
                 'friends' => $user->friends_count,
                 'is_demo' => $user->is_demo,
                 'is_admin' => $user->is_admin,
                 'chat_enabled' => $user->chat_enabled,
+                'banned_at' => $user->banned_at?->toIso8601String(),
+                'ban_reason' => $user->ban_reason,
             ]);
 
         return Inertia::render('Users', [
@@ -52,5 +57,31 @@ class UserController extends Controller
                 'finished_games' => Game::where('status', Game::FINISHED)->count(),
             ],
         ]);
+    }
+
+    /**
+     * Ban a player: they can't sign in, and their email and username stay taken. See User::ban().
+     */
+    public function ban(Request $request, User $user): RedirectResponse
+    {
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:500']])['reason'] ?? null;
+
+        if ($user->is_admin) {
+            return back()->with('error', "Admins can't be banned.");
+        }
+        if ($user->isBanned()) {
+            return back()->with('error', "@{$user->username} is already banned.");
+        }
+
+        $user->ban($reason);
+
+        return back()->with('success', "@{$user->username} is banned.");
+    }
+
+    public function unban(User $user): RedirectResponse
+    {
+        $user->unban();
+
+        return back()->with('success', "@{$user->username} can sign in again.");
     }
 }

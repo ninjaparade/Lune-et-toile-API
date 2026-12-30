@@ -16,12 +16,18 @@ class GameMessageController extends Controller
 {
     private const HISTORY = 200;
 
+    /**
+     * The latest messages, or with `after=<id>` only the ones since that message.
+     */
     public function index(Request $request, Game $game): AnonymousResourceCollection
     {
         abort_unless($game->isPlayer($request->user()), 404);
         abort_unless($game->chatEnabled(), 403, 'Chat is not enabled for this game.');
+        $after = $request->validate(['after' => ['sometimes', 'integer', 'min:0']])['after'] ?? null;
 
-        $messages = $game->messages()->latest('id')->limit(self::HISTORY)->get()->reverse()->values();
+        $messages = $game->messages()
+            ->when($after !== null, fn ($query) => $query->where('id', '>', $after))
+            ->latest('id')->limit(self::HISTORY)->get()->reverse()->values();
 
         return MessageResource::collection($messages);
     }

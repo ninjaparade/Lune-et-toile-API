@@ -95,11 +95,12 @@ class Game extends Model
     }
 
     /**
-     * The game type an app asked for (`?type=` or a `type` field). The chess app never sends one.
+     * The game type an app asked for (`?type=`, a `type` field, or else the app's X-Etoile-App
+     * header). The chess app sends none of these.
      */
     public static function typeFrom(Request $request): string
     {
-        $type = $request->input('type');
+        $type = $request->input('type') ?? $request->header('X-Etoile-App');
 
         return in_array($type, self::TYPES, true) ? $type : self::CHESS;
     }

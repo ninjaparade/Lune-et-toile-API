@@ -14,23 +14,24 @@ use Throwable;
 
 /**
  * Sent on every change to a game, to the game's presence channel and to each
- * involved user's feed. Carries the full game so clients don't need to refetch.
+ * involved user's feed. Carries the full game so clients don't need to refetch,
+ * and `deleted` when the game is going away (cancelled invitation, block, account deletion).
  */
 class GameUpdated implements ShouldBroadcastNow
 {
     use Dispatchable, SerializesModels;
 
-    public function __construct(public Game $game) {}
+    public function __construct(public Game $game, public bool $deleted = false) {}
 
     /**
      * Broadcast without letting a websocket outage fail the API request.
      */
-    public static function send(Game $game): void
+    public static function send(Game $game, bool $deleted = false): void
     {
         // After the response, so the player who acted isn't kept waiting on Pusher.
-        defer(function () use ($game) {
+        defer(function () use ($game, $deleted) {
             try {
-                event(new self($game));
+                event(new self($game, $deleted));
             } catch (Throwable $e) {
                 report($e);
             }
@@ -63,6 +64,6 @@ class GameUpdated implements ShouldBroadcastNow
         $resource = new GameResource($this->game->loadMissing(['white', 'black', 'invited']));
         $resource->withoutHand = true;
 
-        return ['game' => $resource->resolve()];
+        return ['game' => $resource->resolve(), 'deleted' => $this->deleted];
     }
 }

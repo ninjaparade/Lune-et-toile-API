@@ -326,6 +326,22 @@ class Cribbage
             $counts[$i]['claimed'] = $claims ? $claims[$count['seat']][$count['what']] : $count['total'];
         }
 
+        unset($state['counts'], $state['claims']);
+
+        foreach ($counts as $i => $count) {
+            // Once someone reaches the target the game is over: later counts aren't scored or recorded.
+            $counts[$i]['scored'] = $state['phase'] !== 'finished';
+            if (! $counts[$i]['scored']) {
+                continue;
+            }
+            self::record($state, $count['seat'], $count['what'], $count['claimed']);
+            // Counted by hand: one "counted" item. Counted for the player: the full breakdown.
+            $items = $claims && self::isManual($state, $count['seat'])
+                ? [['kind' => 'counted', 'cards' => $count['cards'], 'points' => $count['claimed']]]
+                : $count['items'];
+            self::award($state, $count['seat'], $items, log: false);
+        }
+
         $state['last_round'] = [
             'round' => $state['round'],
             'dealer' => $state['dealer'],
@@ -333,24 +349,10 @@ class Cribbage
             'pegging' => $state['log'],
             'counts' => $counts,
         ];
-        unset($state['counts'], $state['claims']);
 
-        foreach ($counts as $count) {
-            self::record($state, $count['seat'], $count['what'], $count['claimed']);
+        if ($state['phase'] !== 'finished') {
+            self::deal($state);
         }
-
-        foreach ($counts as $count) {
-            // Counted by hand: one "counted" item. Counted for the player: the full breakdown.
-            $items = $claims && self::isManual($state, $count['seat'])
-                ? [['kind' => 'counted', 'cards' => $count['cards'], 'points' => $count['claimed']]]
-                : $count['items'];
-            self::award($state, $count['seat'], $items, log: false);
-            if ($state['phase'] === 'finished') {
-                return;
-            }
-        }
-
-        self::deal($state);
     }
 
     /** @param  list<array{kind: string, cards: list<string>, points: int}>  $items */

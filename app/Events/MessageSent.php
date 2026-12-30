@@ -26,11 +26,14 @@ class MessageSent implements ShouldBroadcastNow
      */
     public static function send(Game $game, Message $message): void
     {
-        try {
-            event(new self($game, $message));
-        } catch (Throwable $e) {
-            report($e);
-        }
+        // After the response, so the sender isn't kept waiting on Pusher.
+        defer(function () use ($game, $message) {
+            try {
+                event(new self($game, $message));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        });
     }
 
     /**

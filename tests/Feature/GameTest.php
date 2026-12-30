@@ -109,6 +109,70 @@ it('only lets players join a game channel', function () {
         ->assertForbidden();
     $this->actingAs($andy)->postJson('/api/v1/broadcasting/auth', ['socket_id' => '1.1', 'channel_name' => "presence-game.{$game->uid}"])
         ->assertOk()->assertJsonStructure(['auth', 'channel_data']);
+
+    // The invited player can join before accepting, so accepting from the game screen goes live.
+    $invited = User::factory()->create();
+    $waiting = Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'invited_id' => $invited->id]);
+    $this->actingAs($invited)->postJson('/api/v1/broadcasting/auth', ['socket_id' => '1.1', 'channel_name' => "presence-game.{$waiting->uid}"])
+        ->assertOk();
+});
+
+it('lists open games with only the latest finished ones when asked', function () {
+    [$yaz, $andy] = friends();
+    Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'black_id' => $andy->id, 'status' => Game::ACTIVE]);
+    foreach (range(1, 3) as $i) {
+        Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'black_id' => $andy->id, 'status' => Game::FINISHED, 'result' => '1-0']);
+    }
+
+    $recent = $this->actingAs($yaz)->getJson('/api/v1/games?finished=2')->assertOk();
+    $finished = $this->actingAs($yaz)->getJson('/api/v1/games?status=finished')->assertOk();
+
+    expect($recent->json('data'))->toHaveCount(3)
+        ->and($recent->json('meta.finished_total'))->toBe(3)
+        ->and(collect($finished->json('data'))->pluck('status')->all())->toBe(['finished', 'finished', 'finished'])
+        // Older app builds ask for everything.
+        ->and($this->actingAs($yaz)->getJson('/api/v1/games')->json('data'))->toHaveCount(4);
+});
+
+it('marks a cancelled game as deleted in its broadcast', function () {
+    $this->withoutDefer();
+    Event::fake([GameUpdated::class]);
+    [$yaz, $andy] = friends();
+    $game = Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'invited_id' => $andy->id]);
+
+    $this->actingAs($yaz)->deleteJson("/api/v1/games/{$game->uid}")->assertNoContent();
+
+    Event::assertDispatched(GameUpdated::class, fn (GameUpdated $event) => $event->broadcastWith()['deleted'] === true);
+});
+
+it('deletes a declined cribbage invitation but keeps a declined chess game for another friend', function () {
+    $this->withoutDefer();
+    Event::fake([GameUpdated::class]);
+    [$yaz, $andy] = friends();
+    $cribbage = Game::create(['type' => Game::CRIBBAGE, 'state' => ['target' => 121], 'created_by' => $yaz->id, 'white_id' => $yaz->id, 'invited_id' => $andy->id]);
+    $chess = Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'invited_id' => $andy->id]);
+
+    // Older app builds decode the declined game from the response, so it still comes back.
+    $this->actingAs($andy)->postJson("/api/v1/games/{$cribbage->uid}/decline")->assertOk()->assertJsonPath('data.uid', $cribbage->uid);
+    $this->actingAs($andy)->postJson("/api/v1/games/{$chess->uid}/decline")->assertOk()->assertJsonPath('data.invited', null);
+
+    expect(Game::whereKey($cribbage->id)->exists())->toBeFalse()
+        ->and($chess->fresh()->invited_id)->toBeNull()
+        ->and($this->actingAs($yaz)->getJson('/api/v1/games?type=cribbage')->json('data'))->toBe([]);
+    Event::assertDispatched(GameUpdated::class, fn (GameUpdated $event) => $event->game->is($cribbage) && $event->broadcastWith()['deleted'] === true);
+    Event::assertDispatched(GameUpdated::class, fn (GameUpdated $event) => $event->game->is($chess) && $event->broadcastWith()['deleted'] === false);
+});
+
+it('gives your head-to-head record from a game you played, friends or not', function () {
+    [$yaz, $andy] = friends();
+    $game = Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'black_id' => $andy->id, 'status' => Game::FINISHED, 'result' => '1-0']);
+    Game::create(['created_by' => $yaz->id, 'white_id' => $andy->id, 'black_id' => $yaz->id, 'status' => Game::FINISHED, 'result' => '1-0']);
+    Game::create(['created_by' => $yaz->id, 'white_id' => $andy->id, 'black_id' => $yaz->id, 'status' => Game::FINISHED, 'result' => '1/2-1/2']);
+    $yaz->unfriend($andy);
+
+    $this->actingAs($yaz)->getJson("/api/v1/games/{$game->uid}/head-to-head")
+        ->assertOk()->assertExactJson(['data' => ['wins' => 1, 'losses' => 1, 'draws' => 1]]);
+    $this->actingAs(User::factory()->create())->getJson("/api/v1/games/{$game->uid}/head-to-head")->assertNotFound();
 });
 
 it('lets the creator cancel a waiting game and its invitation', function () {

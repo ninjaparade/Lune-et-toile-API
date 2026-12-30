@@ -33,7 +33,7 @@ class GameMoveController extends Controller
             $game = Game::whereKey($game->id)->lockForUpdate()->firstOrFail();
 
             abort_unless($game->status === Game::ACTIVE, 409, 'This game is not in progress.');
-            abort_unless($data['ply'] === count($game->moves), 409, 'Out of sync — reload the game.');
+            abort_unless($data['ply'] === count($game->moves), 409, 'Out of sync. Reload the game.');
             abort_unless($game->playerToMoveId() === $user->id, 403, "It's not your turn.");
 
             $game->moves = [...$game->moves, $data['uci']];

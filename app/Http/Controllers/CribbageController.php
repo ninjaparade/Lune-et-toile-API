@@ -16,8 +16,10 @@ use Illuminate\Validation\Rule;
 
 /**
  * Cribbage actions: put two cards in the crib, play a card, or (with manual counting) count your hand. The server holds the deck
- * and every hand, so it checks every rule. `version` must match the game the app last
- * saw, so a stale screen can't act twice.
+ * and every hand, so it checks every rule. To play a card, `version` must match the game the app
+ * last saw, so a stale screen can't act twice. Discards and counts happen at the same time for
+ * both players and the engine already refuses a second one from the same seat, so the other
+ * player's discard or count arriving first isn't a conflict.
  */
 class CribbageController extends Controller
 {
@@ -41,7 +43,7 @@ class CribbageController extends Controller
             $game = Game::whereKey($game->id)->lockForUpdate()->firstOrFail();
 
             abort_unless($game->status === Game::ACTIVE, 409, 'This game is not in progress.');
-            abort_unless($data['version'] === $game->state['version'], 409, 'Out of sync — reload the game.');
+            abort_unless($data['action'] !== 'play' || $data['version'] === $game->state['version'], 409, 'Out of sync. Reload the game.');
 
             $state = $game->state;
             // Counting is each player's own setting; read it now so a change applies at the next count
@@ -67,7 +69,8 @@ class CribbageController extends Controller
             return $game;
         });
 
-        GameUpdated::send($game->load(['white', 'black', 'invited']));
+        // The players were loaded inside the transaction (for their counting setting).
+        GameUpdated::send($game->loadMissing(['white', 'black', 'invited']));
         GamePush::moved($game, $user);
 
         return new GameResource($game);

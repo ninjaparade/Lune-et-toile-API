@@ -43,3 +43,32 @@ it('rejects a wrong password with 422', function () {
 it('returns 401 from /me without a token', function () {
     $this->get('/api/v1/me')->assertUnauthorized();
 });
+
+it('signs out by revoking only this device\'s token', function () {
+    $user = User::factory()->create();
+    $phone = $user->createToken('phone')->plainTextToken;
+    $ipad = $user->createToken('ipad')->plainTextToken;
+
+    $this->withToken($phone)->deleteJson('/api/v1/session')->assertNoContent();
+
+    auth()->forgetGuards();
+    $this->withToken($phone)->getJson('/api/v1/me')->assertUnauthorized();
+    auth()->forgetGuards();
+    $this->withToken($ipad)->getJson('/api/v1/me')->assertOk();
+});
+
+it('records when a token was last used at most every five minutes', function () {
+    $token = User::factory()->create()->createToken('phone');
+    $use = function () use ($token) {
+        auth()->forgetGuards();
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/me')->assertOk();
+
+        return $token->accessToken->fresh()->last_used_at;
+    };
+
+    $first = $use();
+    $this->travel(2)->minutes();
+    expect($use()->equalTo($first))->toBeTrue();
+    $this->travel(4)->minutes();
+    expect($use()->greaterThan($first))->toBeTrue();
+});

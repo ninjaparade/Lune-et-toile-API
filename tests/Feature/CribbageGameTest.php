@@ -3,6 +3,7 @@
 use App\Events\GameUpdated;
 use App\Models\Game;
 use App\Models\User;
+use App\Support\Cribbage\Cribbage;
 use App\Support\Cribbage\Scoring;
 use Illuminate\Support\Facades\Event;
 
@@ -58,17 +59,24 @@ it('never broadcasts a hand', function () {
     });
 });
 
-it('rejects stale versions and other people\'s turns', function () {
+it('rejects a stale play and other people\'s cards, but not a discard that crossed the other player\'s', function () {
     [$yaz, $andy, $game] = cribbageGame();
-    $hand = $game->state['hands']['white'];
+    $url = "/api/v1/games/{$game->uid}/cribbage";
+    $white = $game->state['hands']['white'];
 
-    $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/cribbage", [
-        'action' => 'discard', 'cards' => array_slice($hand, 0, 2), 'version' => 5,
-    ])->assertConflict();
+    $this->actingAs($yaz)->postJson($url, ['action' => 'discard', 'cards' => array_slice($game->state['hands']['black'], 0, 2), 'version' => 0])
+        ->assertUnprocessable();
 
-    $this->actingAs($yaz)->postJson("/api/v1/games/{$game->uid}/cribbage", [
-        'action' => 'discard', 'cards' => array_slice($game->state['hands']['black'], 0, 2), 'version' => 0,
-    ])->assertUnprocessable();
+    // Both discard at once: Andy's lands first, so Yaz's version is out of date, and that's fine.
+    $this->actingAs($andy)->postJson($url, ['action' => 'discard', 'cards' => array_slice($game->state['hands']['black'], 0, 2), 'version' => 0])->assertOk();
+    $this->actingAs($yaz)->postJson($url, ['action' => 'discard', 'cards' => array_slice($white, 0, 2), 'version' => 0])->assertOk();
+    $this->actingAs($yaz)->postJson($url, ['action' => 'discard', 'cards' => array_slice($white, 2, 2), 'version' => 0])->assertUnprocessable();
+
+    $state = $game->fresh()->state;
+    $seat = Cribbage::waitingOn($state)[0];
+    $this->actingAs($seat === 'white' ? $yaz : $andy)
+        ->postJson($url, ['action' => 'play', 'card' => $state['hands'][$seat][0], 'version' => $state['version'] - 1])
+        ->assertConflict();
 });
 
 it('plays a game through the API to the finish and records the result', function () {

@@ -270,3 +270,23 @@ it('plays whole games with manual counting', function () {
         expect($state['scores'][$state['winner']])->toBe(61);
     }
 });
+
+it('does not score or record the counts after the game is won', function () {
+    do {
+        $state = Cribbage::start(61, dealer: 'white', manual: ['white' => true, 'black' => true]);
+        pegOut($state);
+        $counts = collect($state['counts'] ?? [])->keyBy(fn ($c) => "{$c['seat']}.{$c['what']}");
+    } while ($state['phase'] !== 'count' || $counts['black.hand']['total'] === 0);
+
+    // The non-dealer counts first and goes out.
+    $state['scores'] = ['white' => 0, 'black' => 60];
+    $dealerStats = $state['stats']['white'];
+    Cribbage::claim($state, 'black', $counts['black.hand']['total']);
+    Cribbage::claim($state, 'white', $counts['white.hand']['total'], $counts['white.crib']['total']);
+
+    expect($state['winner'])->toBe('black')
+        ->and($state['scores']['white'])->toBe(0)
+        ->and(array_column($state['last_round']['counts'], 'scored'))->toBe([true, false, false])
+        ->and($state['stats']['white'])->toBe($dealerStats)
+        ->and(Cribbage::view($state, 'white')['last_round']['counts'][1]['scored'])->toBeFalse();
+});

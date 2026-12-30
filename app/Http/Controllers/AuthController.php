@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -51,6 +52,10 @@ class AuthController extends Controller
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             throw ValidationException::withMessages(['email' => __('auth.failed')]);
         }
+        // Only after the password matches, so the ban isn't revealed to someone guessing.
+        if ($user->isBanned()) {
+            throw ValidationException::withMessages(['email' => 'This account has been banned.']);
+        }
 
         return $this->tokenResponse($user, $data['device_name']);
     }
@@ -75,6 +80,19 @@ class AuthController extends Controller
         }
 
         DB::transaction(fn () => $user->deleteAccount());
+
+        return response()->noContent();
+    }
+
+    /**
+     * Sign out: this device's token stops working.
+     */
+    public function signOut(Request $request): Response
+    {
+        $token = $request->user()->currentAccessToken();
+        if ($token instanceof PersonalAccessToken) {
+            $token->delete();
+        }
 
         return response()->noContent();
     }

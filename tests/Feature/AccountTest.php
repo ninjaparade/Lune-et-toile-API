@@ -1,8 +1,10 @@
 <?php
 
+use App\Events\GameUpdated;
 use App\Models\Game;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
+use Illuminate\Support\Facades\Event;
 
 it('deletes an account after checking the password, keeping opponents\' history', function () {
     [$me, $them] = User::factory()->count(2)->create();
@@ -11,8 +13,15 @@ it('deletes an account after checking the password, keeping opponents\' history'
     $active = Game::create(['created_by' => $me->id, 'white_id' => $me->id, 'black_id' => $them->id, 'status' => Game::ACTIVE]);
     $waiting = Game::create(['created_by' => $me->id, 'white_id' => $me->id, 'invited_id' => $them->id, 'status' => Game::WAITING]);
 
+    $this->withoutDefer();
+    Event::fake([GameUpdated::class]);
+
     $this->actingAs($me)->deleteJson('/api/v1/me', ['password' => 'wrong'])->assertUnprocessable();
     $this->actingAs($me)->deleteJson('/api/v1/me', ['password' => 'password'])->assertNoContent();
+
+    // Only the games that changed are broadcast; the waiting one as deleted.
+    Event::assertDispatchedTimes(GameUpdated::class, 2);
+    Event::assertDispatched(GameUpdated::class, fn (GameUpdated $event) => $event->game->is($waiting) && $event->deleted);
 
     $deleted = User::withTrashed()->find($me->id);
 

@@ -48,6 +48,7 @@ class User extends Authenticatable
             'chat_enabled' => 'boolean',
             'is_demo' => 'boolean',
             'is_admin' => 'boolean',
+            'banned_at' => 'datetime',
             'preferences' => 'array',
         ];
     }
@@ -96,26 +97,7 @@ class User extends Authenticatable
      */
     public function deleteAccount(): void
     {
-        Game::involving($this)->get()->each(function (Game $game) {
-            if ($game->status === Game::WAITING) {
-                GameUpdated::send($game);
-                $game->delete();
-
-                return;
-            }
-            if ($game->status === Game::ACTIVE) {
-                $game->forceFill(['status' => Game::FINISHED, 'termination' => 'resignation',
-                    'result' => $game->white_id === $this->id ? '0-1' : '1-0']);
-            }
-            $game->save();
-            GameUpdated::send($game->load(['white', 'black', 'invited']));
-        });
-
-        $this->tokens()->delete();
-        $this->deviceTokens()->delete();
-        $this->friends()->detach();
-        DB::table('friendships')->where('friend_id', $this->id)->delete();
-        Invitation::where('inviter_id', $this->id)->delete();
+        $this->leaveEverything();
 
         // Keep the username (reserved, shown on old games); drop everything else personal.
         $this->forceFill([
@@ -125,6 +107,52 @@ class User extends Authenticatable
             'chat_enabled' => false,
         ])->save();
         $this->delete();
+    }
+
+    public function isBanned(): bool
+    {
+        return $this->banned_at !== null;
+    }
+
+    /**
+     * Shut the player out for good, keeping the row so the email and username can't sign up again.
+     * Lifting the ban lets them sign in again (friendships aren't restored; ended games stay ended).
+     */
+    public function ban(?string $reason = null): void
+    {
+        $this->leaveEverything();
+        $this->forceFill(['banned_at' => now(), 'ban_reason' => $reason])->save();
+    }
+
+    public function unban(): void
+    {
+        $this->forceFill(['banned_at' => null, 'ban_reason' => null])->save();
+    }
+
+    /**
+     * Leaving for good (deleted or banned): unfinished games end as a resignation (unjoined ones
+     * are deleted), every session and push token is revoked, and friendships and email invitations
+     * go. Broadcasts go out after the response, so they load the players then.
+     */
+    private function leaveEverything(): void
+    {
+        Game::involving($this)->where('status', '!=', Game::FINISHED)->get()->each(function (Game $game) {
+            if ($game->status === Game::WAITING) {
+                GameUpdated::send($game, deleted: true);
+                $game->delete();
+
+                return;
+            }
+            $game->forceFill(['status' => Game::FINISHED, 'termination' => 'resignation',
+                'result' => $game->white_id === $this->id ? '0-1' : '1-0'])->save();
+            GameUpdated::send($game);
+        });
+
+        $this->tokens()->delete();
+        $this->deviceTokens()->delete();
+        $this->friends()->detach();
+        DB::table('friendships')->where('friend_id', $this->id)->delete();
+        Invitation::where('inviter_id', $this->id)->delete();
     }
 
     /** Players this player has blocked. */
@@ -155,7 +183,7 @@ class User extends Authenticatable
             ->filter(fn (Game $game) => in_array($other->id, [$game->white_id, $game->black_id, $game->invited_id], true))
             ->each(function (Game $game) {
                 if ($game->status === Game::WAITING) {
-                    GameUpdated::send($game);
+                    GameUpdated::send($game, deleted: true);
                     $game->delete();
 
                     return;
@@ -209,12 +237,15 @@ class User extends Authenticatable
     public function cribbageStats(): array
     {
         $totals = Cribbage::NO_STATS;
+        // Only the stats out of each game's state, not the whole thing.
         Game::ofType(Game::CRIBBAGE)
             ->where(fn (Builder $q) => $q->where('white_id', $this->id)->orWhere('black_id', $this->id))
             ->whereNotNull('state')
-            ->get(['white_id', 'black_id', 'state'])
-            ->each(function (Game $game) use (&$totals) {
-                $stats = $game->state['stats'][$game->seatOf($this)] ?? null;
+            ->toBase()
+            ->get(['white_id', 'black_id', 'state->stats as stats'])
+            ->each(function (object $game) use (&$totals) {
+                $seat = (int) $game->white_id === $this->id ? 'white' : 'black';
+                $stats = json_decode($game->stats ?? 'null', true)[$seat] ?? null;
                 if (! $stats) {
                     return;
                 }
@@ -254,19 +285,16 @@ class User extends Authenticatable
      */
     public function record(?User $opponent = null, string $type = Game::CHESS): array
     {
-        $record = ['wins' => 0, 'losses' => 0, 'draws' => 0];
+        $counts = $this->finishedGames($opponent, $type)->toBase()->selectRaw(
+            "count(*) as total,
+            sum(case when result = '1/2-1/2' then 1 else 0 end) as draws,
+            sum(case when (white_id = ? and result = '1-0') or (black_id = ? and result = '0-1') then 1 else 0 end) as wins",
+            [$this->id, $this->id],
+        )->first();
 
-        foreach ($this->finishedGames($opponent, $type)->get(['white_id', 'black_id', 'result']) as $game) {
-            $won = ($game->white_id === $this->id && $game->result === '1-0')
-                || ($game->black_id === $this->id && $game->result === '0-1');
-            $key = match (true) {
-                $game->result === '1/2-1/2' => 'draws',
-                $won => 'wins',
-                default => 'losses',
-            };
-            $record[$key]++;
-        }
+        $wins = (int) $counts->wins;
+        $draws = (int) $counts->draws;
 
-        return $record;
+        return ['wins' => $wins, 'losses' => (int) $counts->total - $wins - $draws, 'draws' => $draws];
     }
 }

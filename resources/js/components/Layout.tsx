@@ -4,11 +4,14 @@ import type { SharedProps } from '../types';
 
 const nav = [
     { href: '/admin/users', label: 'Users' },
+    { href: '/admin/games', label: 'Games' },
+    { href: '/admin/reports', label: 'Reports' },
+    { href: '/admin/blocks', label: 'Blocks' },
     { href: '/admin/backups', label: 'Backups' },
 ];
 
 export default function Layout({ title, children }: { title: string; children: ReactNode }) {
-    const { admin, flash } = usePage<SharedProps>().props;
+    const { admin, flash, openReports } = usePage<SharedProps>().props;
     const path = usePage().url;
 
     return (
@@ -25,6 +28,9 @@ export default function Layout({ title, children }: { title: string; children: R
                                 className={`rounded-md px-3 py-1.5 text-sm ${path.startsWith(item.href) ? 'bg-white/10 text-white' : 'text-white/60 hover:text-white'}`}
                             >
                                 {item.label}
+                                {item.href === '/admin/reports' && openReports > 0 && (
+                                    <span className="ml-1.5 rounded-full bg-ember px-1.5 text-xs font-medium text-night">{openReports}</span>
+                                )}
                             </Link>
                         ))}
                     </nav>
@@ -56,4 +62,22 @@ export function Pager({ prev, next, page, last }: { prev: string | null; next: s
             {next && <Link href={next} className={cls}>Next</Link>}
         </div>
     );
+}
+
+export const Badge = ({ children, tone }: { children: ReactNode; tone: string }) => (
+    <span className={`rounded px-1.5 py-0.5 text-xs whitespace-nowrap ${tone}`}>{children}</span>
+);
+
+export const tones = {
+    muted: 'bg-white/10 text-white/60',
+    lilac: 'bg-lilac/20 text-lilac',
+    green: 'bg-emerald-500/15 text-emerald-300',
+    amber: 'bg-amber-500/15 text-amber-300',
+    sky: 'bg-sky-500/15 text-sky-300',
+    red: 'bg-red-500/15 text-red-300',
+};
+
+/** Asks for confirmation, then sends the request (the page reloads with the flash message). */
+export function confirmThen(message: string, send: () => void) {
+    if (confirm(message)) send();
 }

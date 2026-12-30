@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Report;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,6 +39,8 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'admin' => fn () => $request->user()?->only('id', 'username'),
+            // For the count on the Reports tab.
+            'openReports' => fn () => $request->user()?->is_admin ? Report::whereNull('resolved_at')->count() : 0,
             'flash' => fn () => ['success' => $request->session()->get('success'), 'error' => $request->session()->get('error')],
         ];
     }

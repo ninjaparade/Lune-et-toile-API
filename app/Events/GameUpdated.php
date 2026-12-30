@@ -12,6 +12,9 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 use Throwable;
 
+// Laravel's, not a global defer(): the Swoole extension defines its own, which kills the PHP worker.
+use function Illuminate\Support\defer;
+
 /**
  * Sent on every change to a game, to the game's presence channel and to each
  * involved user's feed. Carries the full game so clients don't need to refetch,

@@ -12,6 +12,9 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 use Throwable;
 
+// Laravel's, not a global defer(): the Swoole extension defines its own, which kills the PHP worker.
+use function Illuminate\Support\defer;
+
 /**
  * A chat message, delivered live to whoever has the game open.
  */

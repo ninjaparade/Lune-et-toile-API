@@ -105,7 +105,11 @@ class GameController extends Controller
         GameUpdated::send($game->load(['white', 'black', 'invited']), deleted: true);
         $game->delete();
 
-        return to_route('admin.games.index')->with('success', 'Game deleted.');
+        // Back to the list as it was (filters and page), unless that was this game's own page.
+        $previous = url()->previous(route('admin.games.index'));
+
+        return redirect($previous === route('admin.games.show', $game) ? route('admin.games.index') : $previous)
+            ->with('success', 'Game deleted.');
     }
 
     /**

@@ -108,7 +108,10 @@ it('ends a game in progress without a result, and deletes games', function () {
         ->and($yaz->record())->toBe(['wins' => 0, 'losses' => 0, 'draws' => 0]);
     $this->actingAs(admin())->post("/admin/games/{$game->uid}/end")->assertSessionHas('error');
 
-    $this->actingAs(admin())->delete("/admin/games/{$game->uid}")->assertRedirect('/admin/games');
+    // From the game's own page, back to the list; from the list, back to it as it was.
+    $this->actingAs(admin())->from("/admin/games/{$game->uid}")->delete("/admin/games/{$game->uid}")->assertRedirect('/admin/games');
+    $other = Game::create(['created_by' => $yaz->id, 'white_id' => $yaz->id, 'invited_id' => $andy->id]);
+    $this->actingAs(admin())->from('/admin/games?status=waiting&page=2')->delete("/admin/games/{$other->uid}")->assertRedirect('/admin/games?status=waiting&page=2');
     expect(Game::count())->toBe(0);
     Event::assertDispatched(GameUpdated::class, fn (GameUpdated $event) => $event->broadcastWith()['deleted'] === true);
 });

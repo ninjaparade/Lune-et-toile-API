@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
-import Layout, { Badge, Pager, tones } from '../components/Layout';
+import Layout, { Badge, Pager, confirmThen, tones } from '../components/Layout';
 import { date, type Paginated } from '../types';
 
 export type GameRow = {
@@ -69,7 +69,7 @@ export default function Games({ games, filters }: { games: Paginated<GameRow>; f
                 <table className="w-full text-left text-sm">
                     <thead className="bg-dusk text-white/50">
                         <tr>
-                            {['Game', 'Players', 'Status', 'Progress', 'Chat', 'Started', 'Last change'].map((h) => (
+                            {['Game', 'Players', 'Status', 'Progress', 'Chat', 'Started', 'Last change', ''].map((h) => (
                                 <th key={h} className="px-4 py-3 font-medium">{h}</th>
                             ))}
                         </tr>
@@ -95,11 +95,23 @@ export default function Games({ games, filters }: { games: Paginated<GameRow>; f
                                 <td className="px-4 py-3 text-white/70">{game.messages || '—'}</td>
                                 <td className="px-4 py-3 whitespace-nowrap text-white/70">{date(game.created_at)}</td>
                                 <td className="px-4 py-3 whitespace-nowrap text-white/70">{date(game.updated_at)}</td>
+                                <td className="px-4 py-3 text-right">
+                                    <button
+                                        onClick={() =>
+                                            confirmThen(`Delete this ${game.type} game and its chat for both players? This can't be undone.`, () =>
+                                                router.delete(`/admin/games/${game.uid}`, { preserveScroll: true }),
+                                            )
+                                        }
+                                        className="text-white/50 hover:text-red-300"
+                                    >
+                                        Delete
+                                    </button>
+                                </td>
                             </tr>
                         ))}
                         {games.data.length === 0 && (
                             <tr>
-                                <td colSpan={7} className="px-4 py-8 text-center text-white/50">No games found.</td>
+                                <td colSpan={8} className="px-4 py-8 text-center text-white/50">No games found.</td>
                             </tr>
                         )}
                     </tbody>

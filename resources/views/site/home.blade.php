@@ -25,7 +25,7 @@
     </div>
 
     <div class="flex flex-col rounded-[2.5rem] bg-dusk/70 p-8 ring-1 ring-white/5 sm:p-10">
-        <span class="self-start rounded-full bg-lilac/15 px-3 py-1 text-xs font-semibold tracking-widest text-lilac uppercase">Coming soon</span>
+        <span class="self-start rounded-full bg-lilac/15 px-3 py-1 text-xs font-semibold tracking-widest text-lilac uppercase">{{ config('etoile.site.cribbage_app_store_url') ? 'Out now' : 'Coming soon' }}</span>
         <div class="relative mx-auto my-8 h-48 w-56">
             <img src="{{ asset('images/card-5h.webp') }}" alt="" class="absolute top-4 left-0 w-28 -rotate-12 drop-shadow-2xl">
             <img src="{{ asset('images/card-qh.webp') }}" alt="" class="absolute top-0 left-14 w-28 -rotate-2 drop-shadow-2xl">
@@ -33,7 +33,12 @@
         </div>
         <h2 class="font-display text-4xl font-semibold">Cribbage</h2>
         <p class="mt-3 leading-relaxed text-white/70">Fifteen-two, fifteen-four. Pegging, the crib and every hand counted for you, at your own pace.</p>
-        <a href="{{ route('cribbage') }}" class="mt-6 text-sm text-lilac hover:text-white">Take a look →</a>
+        <div class="mt-6 flex flex-wrap items-center gap-6">
+            @if (config('etoile.site.cribbage_app_store_url'))
+                @include('site._download', ['game' => 'cribbage'])
+            @endif
+            <a href="{{ route('cribbage') }}" class="text-sm text-lilac hover:text-white">Take a look →</a>
+        </div>
     </div>
 </section>
 

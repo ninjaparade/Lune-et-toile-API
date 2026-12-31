@@ -23,8 +23,9 @@ return [
     'site' => [
         'operator' => env('SITE_OPERATOR', 'Ninjaparade'),
         'support_email' => env('SUPPORT_EMAIL', 'hello@luneetetoile.ca'),
-        // Set once the app is live; until then the site says "Coming soon".
+        // Set once each app is live; until then the site says "Coming soon" for it.
         'app_store_url' => env('APP_STORE_URL'),
+        'cribbage_app_store_url' => env('CRIBBAGE_APP_STORE_URL'),
         'legal_updated' => 'December 2, 2026',
     ],
 
